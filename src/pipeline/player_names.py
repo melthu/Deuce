@@ -170,6 +170,30 @@ ALIASES = {
     "Milan Ludik": "Milan Ludík",
     "Michal Rogalski": "Michał Rogalski",
     "Przemyslaw Wacha": "Przemysław Wacha",
+
+    # Lower-cased surnames, all arriving with the November 2026 draws. Each
+    # pair shares a nationality, has never met, and differs only in case - so
+    # one player, kept under the established capitalised spelling.
+    "Daniil dubovenko": "Daniil Dubovenko",      # Israel
+    "Enogat roy": "Enogat Roy",                  # France
+    "Ginpaul sonna": "Ginpaul Sonna",            # India
+    "Mark shelley Alcala": "Mark Shelley Alcala",  # United States
+    "Matthias kicklitz": "Matthias Kicklitz",    # Germany
+    "Rounak chouhan": "Rounak Chouhan",          # India
+    "Tushar suveer": "Tushar Suveer",            # India
+    # Chinese Taipei; the same name in Western order, unhyphenated and
+    # lower-cased. Same nationality, never met.
+    "Zhe ying wu": "Wu Zhe-ying",
+    # Thailand; Guwahati Masters 2026 lower-cases the syllable after the
+    # hyphen. Never met. Kept under the spelling already in the data.
+    "Wongsup Wongsup-in": "Wongsup Wongsup-In",
+    # India; the 2026 Guwahati/Odisha Masters pages drop the middle names the
+    # 2025 Odisha Masters page carries. Same nationality, never met, same
+    # Indian Super 100 circuit. NOT yet confirmed on the player's Wikipedia
+    # article (unreachable when this was added) - recheck if a second
+    # "Sugi ... Singh" ever turns up. Keeps the fuller spelling already in the
+    # data, as with Georges Julien Paul.
+    "Sugi Gopinath Singh": "Sugi Sai Bala Singha Gopinath Singh",
 }
 
 
