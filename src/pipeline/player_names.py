@@ -187,6 +187,13 @@ ALIASES = {
     # Thailand; Guwahati Masters 2026 lower-cases the syllable after the
     # hyphen. Never met. Kept under the spelling already in the data.
     "Wongsup Wongsup-in": "Wongsup Wongsup-In",
+    # India; the 2026 Guwahati/Odisha Masters pages drop the middle names the
+    # 2025 Odisha Masters page carries. Same nationality, never met, same
+    # Indian Super 100 circuit. NOT yet confirmed on the player's Wikipedia
+    # article (unreachable when this was added) - recheck if a second
+    # "Sugi ... Singh" ever turns up. Keeps the fuller spelling already in the
+    # data, as with Georges Julien Paul.
+    "Sugi Gopinath Singh": "Sugi Sai Bala Singha Gopinath Singh",
 }
 
 
