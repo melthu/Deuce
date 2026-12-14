@@ -311,6 +311,35 @@ def test_latest_player_state_is_actually_the_latest_row(df):
     assert len(stale) <= 1, f"stale player state for {len(stale)} players: {stale}"
 
 
+def test_latest_player_state_follows_match_order_within_a_group_stage():
+    """
+    A round-robin group stage puts several of a player's matches in one round,
+    so round order cannot separate them and the frame's [originals][mirrors]
+    layout used to decide: the player got the form from their latest match
+    played from slot B. At the 2026 World Tour Finals that was Victor Lai's
+    second group match instead of his third.
+    """
+    from src.serving.export_static import latest_player_state
+
+    # X plays Y, then Z, then W, all in the group stage. X is in slot A only
+    # for the last one, so the mirror block holds X's two earlier matches.
+    orig = pd.DataFrame({
+        "start_date": pd.to_datetime(["2026-12-09"] * 3),
+        "tournament": ["Finals"] * 3,
+        "round": ["group stage"] * 3,
+        "player_a": ["Y", "Z", "X"],
+        "player_b": ["X", "X", "W"],
+        "player_a_elo": [1500.0, 1500.0, 1530.0],
+        "player_b_elo": [1500.0, 1515.0, 1500.0],
+    })
+    mirror = orig.rename(columns={
+        "player_a": "player_b", "player_b": "player_a",
+        "player_a_elo": "player_b_elo", "player_b_elo": "player_a_elo"})
+    frame = pd.concat([orig, mirror[orig.columns]], ignore_index=True)
+
+    assert latest_player_state(frame)["X"]["elo"] == 1530.0
+
+
 def test_event_kind_separates_the_two_tier_1500_formats():
     """
     Tier alone cannot label an event. The World Championships and the

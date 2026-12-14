@@ -498,6 +498,22 @@ def row_player_state(row) -> dict:
     return out
 
 
+def _interleave_mirrors(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Reorder a `[originals][mirrors]` frame (data_loader.py's layout) so each
+    mirrored row sits right after its original. A frame that is not laid out
+    that way is returned unchanged.
+    """
+    n = len(df) // 2
+    if n == 0 or len(df) % 2:
+        return df
+    a, b = df["player_a"].to_numpy(), df["player_b"].to_numpy()
+    if not ((a[:n] == b[n:]).all() and (b[:n] == a[n:]).all()):
+        return df
+    pos = np.arange(len(df)) % n
+    return df.iloc[np.argsort(pos, kind="stable")].reset_index(drop=True)
+
+
 def latest_player_state(df: pd.DataFrame) -> dict:
     """
     Each player's most recent feature row, in the shape build_time_zero_state
@@ -517,8 +533,15 @@ def latest_player_state(df: pd.DataFrame) -> dict:
     differ. 33 of the 228 shipped players were carrying stale form, by 51 Elo
     points on average and up to 112 - and this state feeds both the player card
     and every matchup probability that player appears in.
+
+    Round order alone is not enough when several of a player's matches share a
+    round - a round-robin group stage, as at the World Tour Finals. Those rows
+    keep the frame's layout, so the mirror block still came last and a player
+    got the form from their latest match *played from slot B*. Putting each
+    mirrored row right after its original first means rows that share a round
+    are scanned in true match order.
     """
-    ordered = order_by_round(df)
+    ordered = order_by_round(_interleave_mirrors(df))
     out = {}
     for _, row in ordered.iterrows():
         name = row["player_a"]
