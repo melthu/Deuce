@@ -504,9 +504,6 @@ def latest_player_state(df: pd.DataFrame) -> dict:
     returns. Features are pre-match values, so this is a player's form going
     into their latest appearance - the global analogue of Day-1 tournament state.
 
-    Scanning slot A alone suffices: the frame is mirrored, so every player
-    appears in slot A of some row for every match they played.
-
     Ordered by round, not by date alone. Every row of a tournament shares one
     `start_date`, so a plain chronological sort cannot separate a first round
     from a final and simply keeps the frame's own layout - which is
@@ -517,18 +514,18 @@ def latest_player_state(df: pd.DataFrame) -> dict:
     differ. 33 of the 228 shipped players were carrying stale form, by 51 Elo
     points on average and up to 112 - and this state feeds both the player card
     and every matchup probability that player appears in.
+
+    Both slots are read, not slot A alone. Slot A was enough only while a player
+    met at most one opponent per round; a round robin's group stage has three
+    matches under one round name, and slot A then landed on whichever came last
+    in the mirror block - Victor Lai, beaten in all three World Tour Finals 2026
+    group matches, was shown at his rating before the third. The mirror block
+    keeps the originals' order, so the last row naming a player, from either
+    side, is their real latest match.
     """
-    ordered = order_by_round(df)
     out = {}
-    for _, row in ordered.iterrows():
-        name = row["player_a"]
-        st = {}
-        for col, key in _STAT_COLS.items():
-            v = row.get(f"player_a_{col}")
-            st[key] = float(v) if pd.notna(v) else 0.0
-        for k in ("is_home", "matches_14d", "win_streak", "matches_7d"):
-            st[k] = int(st[k])
-        out[name] = st
+    for _, row in order_by_round(df).iterrows():
+        out.update(row_player_state(row))
     return out
 
 
