@@ -28,6 +28,7 @@ import numpy as np
 import pandas as pd
 
 from src.modeling.dataset import get_train_val_datasets, load_training_frame
+from src.pipeline import rounds
 from src.pipeline import elo as elo_model
 from src.pipeline.feature_engineering import EMA_ALPHA
 
@@ -38,8 +39,7 @@ DEFAULT_TOUR_DATE = "2026-02-24"   # German Open 2026
 DEFAULT_TIER      = 300
 DEFAULT_N_SIMS    = 10_000
 
-ROUND_ORDER = ["first round", "second round", "third round",
-               "quarter-finals", "semi-finals", "final"]
+ROUND_ORDER = list(rounds.KNOCKOUT)
 
 
 def ladder_names(n_rounds: int) -> list[str]:
@@ -51,6 +51,11 @@ def ladder_names(n_rounds: int) -> list[str]:
     longer than its opening round implies - see `build_bracket`.
     """
     n_rounds = max(1, n_rounds)
+    # Past six rungs there are no names left, and the slicing below would
+    # silently repeat "quarter-finals" (found by a property test). No draw in
+    # the corpus needs more than six; refuse rather than mislabel one.
+    if n_rounds > len(ROUND_ORDER):
+        raise ValueError(f"a {n_rounds}-round ladder is longer than ROUND_ORDER")
     if n_rounds <= 3:
         return ROUND_ORDER[-n_rounds:]
     return ROUND_ORDER[:n_rounds - 3] + ROUND_ORDER[-3:]
@@ -747,7 +752,7 @@ def run_monte_carlo(
 # ----------------------------------------------------------------------
 # Round robin (the season-ending Finals)
 # ----------------------------------------------------------------------
-GROUP_ROUND = "group stage"
+GROUP_ROUND = rounds.GROUP_STAGE
 
 
 def is_round_robin(day: pd.DataFrame) -> bool:

@@ -17,7 +17,9 @@ import pandas as pd
 sys.path.insert(0, os.path.dirname(os.path.dirname(
     os.path.dirname(os.path.abspath(__file__)))))  # repo root
 
-from src.pipeline.player_names import ALIASES, REVIEWED_DISTINCT, fold_ascii
+from src.pipeline import review, rounds
+from src.pipeline.player_names import (ALIASES, MANUAL_ALIASES, REVIEWED_DISTINCT,
+                                       fold_ascii)
 
 RAW_PATH    = "data/raw/raw_matches.csv"
 CONFIG_PATH = "data/config/tournaments_config.csv"
@@ -51,12 +53,7 @@ def find_name_collisions(df: pd.DataFrame) -> list:
     names = [n for n in set(df["player_a"]) | set(df["player_b"])
              if isinstance(n, str) and n.strip() and n.strip().upper() != "TBD"]
     toks = {n: _name_tokens(n) for n in names}
-    nat = {}
-    for side in ("a", "b"):
-        col = f"player_{side}_nat"
-        if col in df.columns:
-            for n, v in df[[f"player_{side}", col]].dropna().itertuples(index=False):
-                nat.setdefault(n, v)
+    nat = _nationalities(df)
     met = {frozenset(p) for p in
            df[["player_a", "player_b"]].itertuples(index=False)}
 
@@ -75,6 +72,58 @@ def find_name_collisions(df: pd.DataFrame) -> list:
             continue          # checked, judged distinct
         out.append((a, b))
     return out
+
+
+def _nationalities(df: pd.DataFrame) -> dict:
+    nat = {}
+    for side in ("a", "b"):
+        col = f"player_{side}_nat"
+        if col in df.columns:
+            for n, v in df[[f"player_{side}", col]].dropna().itertuples(index=False):
+                nat.setdefault(n, v)
+    return nat
+
+
+def safe_name_folds(df: pd.DataFrame) -> list:
+    """
+    Unreviewed collisions safe to fold without a person, as rows for
+    `player_names.record_auto_aliases`: (alias, canonical, nationality, date).
+
+    Safe means exactly the same words once case, accents, hyphens and word
+    order are ignored, both nationalities known and equal, never met, and not
+    marked distinct. Huang Yu / Huang Yu-kai (different words) and Munawar
+    Mohammed / Mohammed Munawar (different nationalities) both stay with a
+    person. The spelling with more rows is kept; a name that is already the
+    target of a hand-written alias is never itself aliased, so no chain forms.
+    """
+    nat = _nationalities(df)
+    counts = pd.concat([df["player_a"], df["player_b"]]).value_counts()
+    targets = set(MANUAL_ALIASES.values())
+    first = {}
+    if "start_date" in df.columns:
+        for side in ("player_a", "player_b"):
+            for n, d in df[[side, "start_date"]].itertuples(index=False):
+                first[n] = min(first.get(n, str(d)), str(d))
+
+    rows, taken = [], set()
+    for a, b in find_name_collisions(df):
+        if _name_tokens(a) != _name_tokens(b):
+            continue
+        if a not in nat or b not in nat or nat[a] != nat[b]:
+            continue
+        if a in targets and b in targets:
+            continue
+        # Keep: hand-alias target first, then the more frequent spelling, then
+        # the one with more capitals ("Rounak Chouhan" over "Rounak chouhan").
+        keep, drop = sorted(
+            (a, b), reverse=True,
+            key=lambda n: (n in targets, int(counts.get(n, 0)),
+                           sum(c.isupper() for c in n), n))
+        if drop in taken or keep in taken:
+            continue          # a three-way collision: leave it to a person
+        taken |= {keep, drop}
+        rows.append((drop, keep, nat[drop], first.get(drop, "")))
+    return rows
 
 
 def check_config() -> list:
@@ -141,6 +190,14 @@ def main() -> int:
         if bad_dates:
             errors.append(f"{bad_dates} unparseable start_date values")
 
+        # Every consumer derives its rounds from rounds.py and would skip a
+        # name it does not know - which is how Hong Kong Open 2026's
+        # "Semi finals" got its played semis replayed by the simulator.
+        unknown = sorted({str(r) for r in df["round"] if not rounds.is_known(r)})
+        if unknown:
+            errors.append(f"unknown round names {unknown} - add them to ALIASES "
+                          "in src/pipeline/rounds.py")
+
         dup_keys = df.duplicated(
             subset=["tournament", "round", "player_a", "player_b"]
         ).sum()
@@ -167,15 +224,21 @@ def main() -> int:
     print(f"Data checks passed: {len(df)} rows ({n_pending} pending), "
           f"{df['tournament'].nunique()} tournaments.")
 
-    # A warning, not a failure: an unreviewed variant splits one player's
-    # history in two, which is bad but not corrupt. It needs a human to look
-    # at it, so it must be visible rather than silent.
+    # Not a failure: an unreviewed variant splits one player's history in two,
+    # which is bad but not corrupt, and failing here froze the whole site for
+    # weeks at a time while a spelling waited for review. The safe variants
+    # are already folded by the scraper (see safe_name_folds); what is left
+    # goes on the review issue, and the site keeps updating meanwhile.
     collisions = find_name_collisions(df)
     if collisions:
         print(f"\nWARNING: {len(collisions)} unreviewed player-name collision(s). "
               f"Add to ALIASES in src/pipeline/player_names.py, or record why not:")
         for a, b in collisions:
             print(f"  ? {a!r}  <->  {b!r}")
+        review.add(
+            "Possible duplicate players",
+            [f"`{a}` / `{b}`: add to MANUAL_ALIASES or REVIEWED_DISTINCT in "
+             "src/pipeline/player_names.py" for a, b in collisions])
 
     return 0
 

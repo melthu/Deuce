@@ -11,6 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(
     os.path.dirname(os.path.abspath(__file__)))))
 
 from src.pipeline import elo as elo_model
+from src.pipeline import rounds
 
 INPUT_PATH  = "data/raw/raw_matches.csv"
 OUTPUT_PATH = "data/interim/engineered_matches.csv"
@@ -34,34 +35,17 @@ def count_wins(player_df: pd.DataFrame, player: str) -> int:
     ).sum())
 
 
-# Wikipedia round-name variants → canonical names used everywhere downstream.
-ROUND_ALIASES = {
-    "1st round":      "first round",
-    "2nd round":      "second round",
-    "3rd round":      "third round",
-    "first round[2]": "first round",
-    "quarterfinals":  "quarter-finals",
-    "semifinals":     "semi-finals",
-    "finals":         "final",
-}
-
-# The ladder, in the order it is actually played. A group stage precedes every
-# knockout rung: the season-ending Finals are a round robin feeding straight
-# into the semi-finals, and the Olympic draw (not yet in the corpus) is a group
-# stage feeding a full bracket. Ranking it lets `order_by_round` sort those
-# draws instead of falling back to the order the scraper happened to emit.
-ROUND_RANK = {
-    "group stage": -1,
-    "first round": 0, "second round": 1, "third round": 2,
-    "quarter-finals": 3, "semi-finals": 4, "final": 5,
-}
+# Round names, aliases and ladder ranks are defined once, in rounds.py.
+# Re-exported here under the names the rest of the code already imports.
+ROUND_ALIASES = rounds.ALIASES
+ROUND_RANK = rounds.RANK
 
 
 def _round_rank(name) -> int | None:
-    """Canonical ladder position of a raw Wikipedia round name, or None if the
-    name is not a knockout round (group stages, unlabelled classic-era rows)."""
-    key = str(name).strip().lower()
-    return ROUND_RANK.get(ROUND_ALIASES.get(key, key))
+    """Ladder position of a raw Wikipedia round name, or None if it is not a
+    known round. Unknown names cannot reach the raw data (data_checks.py
+    rejects them), so None only arises for hand-built frames."""
+    return rounds.rank(name) if rounds.is_known(name) else None
 
 
 def order_by_round(df: pd.DataFrame) -> pd.DataFrame:

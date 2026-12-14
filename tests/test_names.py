@@ -83,17 +83,27 @@ def test_raw_data_is_canonicalised(raw):
     assert not present, f"un-canonicalised spellings in raw_matches.csv: {sorted(present)}"
 
 
-def test_no_unreviewed_collisions(raw):
+def test_raw_data_has_no_foldable_variants_left(raw):
     """
-    Mirrors the warning `data_checks.py` prints. Not fatal there, because a new
-    spelling is a review task rather than corruption - but the suite should say
-    so out loud rather than let it accumulate.
+    The scraper folds case/order variants as it writes (safe_name_folds). One
+    surviving here means something wrote raw_matches.csv around that step.
+
+    Collisions that need a person are no longer a test failure: they used to
+    stop every scheduled refresh until an alias was added, and now go on the
+    "Data refresh needs review" issue while the site keeps updating.
     """
-    collisions = find_name_collisions(raw)
-    assert not collisions, (
-        "unreviewed name collisions - add to ALIASES or REVIEWED_DISTINCT: "
-        + ", ".join(f"{a!r}<->{b!r}" for a, b in collisions)
-    )
+    from src.pipeline.data_checks import safe_name_folds
+
+    assert safe_name_folds(raw) == []
+
+
+def test_auto_aliases_are_not_chained_or_overridden():
+    from src.pipeline.player_names import MANUAL_ALIASES, load_auto_aliases
+
+    auto = load_auto_aliases()
+    for alias, target in auto.items():
+        assert alias not in MANUAL_ALIASES, f"{alias!r} is aliased both by hand and automatically"
+        assert target not in ALIASES, f"auto alias {alias!r} -> {target!r} is a chain"
 
 
 def test_collision_finder_excludes_players_who_met():

@@ -286,3 +286,12 @@ def test_incremental_skips_long_empty_tournaments():
                              "is_pending": [0]})
     picked = set(_select_incremental(config, existing)["tournament_name"])
     assert picked == {"Recent"}
+
+
+def test_every_raw_round_is_a_known_round(raw):
+    """data_checks.py refuses unknown rounds before a commit; this is the same
+    rule on whatever raw data is checked in."""
+    from src.pipeline import rounds
+
+    unknown = sorted({r for r in raw["round"] if not rounds.is_known(r)})
+    assert not unknown, f"unknown round names in raw_matches.csv: {unknown}"

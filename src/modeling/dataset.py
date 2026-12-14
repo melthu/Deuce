@@ -7,6 +7,7 @@ from sklearn.preprocessing import StandardScaler
 # chronological prepasses run. Re-exported below so every existing
 # `from src.modeling.dataset import ROUND_ALIASES` keeps working.
 from src.pipeline.feature_engineering import ROUND_ALIASES
+from src.pipeline import rounds
 
 try:
     import torch
@@ -97,7 +98,9 @@ def load_training_frame(csv_path: str = DATA_PATH, drop_pending: bool = True,
         drop_walkover = drop_pending
     df = pd.read_csv(csv_path)
     df["start_date"] = pd.to_datetime(df["start_date"])
-    df["round"] = df["round"].str.lower().replace(ROUND_ALIASES)
+    # Strict: an unknown round raises here rather than reaching the simulator,
+    # which would silently skip it.
+    df["round"] = df["round"].map(rounds.canonical)
     if "is_pending" not in df.columns:
         df["is_pending"] = 0
     if "is_walkover" not in df.columns:
