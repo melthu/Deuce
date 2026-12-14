@@ -1,8 +1,15 @@
+import os
 import re
+import sys
 
 import pandas as pd
 import requests
 from bs4 import BeautifulSoup
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(
+    os.path.dirname(os.path.abspath(__file__)))))  # repo root
+
+from src.pipeline import rounds
 
 # Detects walkover / retirement markers in bracket cells (e.g. "w/o", "Walkover", "retired")
 WALKOVER_RE = re.compile(r"w[/.]?o\.?|walkover|retd\.?|retired", re.IGNORECASE)
@@ -25,23 +32,12 @@ _SET_CELL_RE = re.compile(r"^(\d{1,2})r?[-\u2013\u2014](\d{1,2})r?$", re.IGNOREC
 _VOIDED_RE = re.compile(r"void", re.IGNORECASE)
 
 
-# The rungs of a knockout ladder, in every spelling Wikipedia writes them in.
-# Defined here rather than imported, so the scraper keeps depending on nothing
-# but its three third-party libraries; `test_bracket_rounds_covers_every_alias`
-# pins this set against ROUND_ALIASES so the two cannot drift apart.
-#
-# Both spellings, and not just the canonical six, because the scraper stores a
-# column's header text lowercased and does NOT canonicalise it - so a filter
-# written in canonical names quietly drops the classic-era rows. It did: the
-# 2010-2019 World Championships write "Quarterfinals"/"Semifinals" where the
-# modern pages write "Quarter-finals"/"Semi-finals", and the first version of
-# this filter deleted every quarter-final and semi-final from all eight.
-BRACKET_ROUNDS = ("group stage",
-                  "first round", "second round", "third round",
-                  "quarter-finals", "semi-finals", "final",
-                  "1st round", "2nd round", "3rd round",
-                  "quarterfinals", "semifinals", "finals",
-                  "first round[2]")
+# Every spelling of a real round, canonical or not. The scraper stores a
+# column's header text lowercased but NOT canonicalised, so a filter written in
+# canonical names alone would drop the classic-era "Quarterfinals"/"Semifinals"
+# rows (it once deleted every quarter- and semi-final of the 2010-2019 World
+# Championships). rounds.py defines the set once for every consumer.
+BRACKET_ROUNDS = rounds.SPELLINGS
 
 
 def scrape_wiki_single(url: str, tournament_name: str, tier: int) -> pd.DataFrame:
@@ -138,12 +134,9 @@ def scrape_wiki_single(url: str, tournament_name: str, tier: int) -> pd.DataFram
         ranges = []
         for cell in rows[0].find_all(["th", "td"]):
             cs = int(cell.get("colspan", 1))
-            text = cell.get_text().strip().lower()
-            # Hong Kong Open 2026 headed its semis "Semi finals". Nothing
-            # downstream knows that spelling, so the simulation treated those
-            # rows as an unknown round and replayed the semis from the model -
-            # losing semi-finalists "won" the title. Hyphenate it here.
-            text = re.sub(r"\b(quarter|semi)\s+final", r"\1-final", text)
+            # Lowercased, whitespace collapsed, and "Semi finals" (Hong Kong
+            # Open 2026) hyphenated - see rounds.normalise.
+            text = rounds.normalise(cell.get_text())
             if text:
                 ranges.append((col, col + cs - 1, text))
             col += cs
@@ -524,6 +517,18 @@ def scrape_wiki_single(url: str, tournament_name: str, tier: int) -> pd.DataFram
     # carry a qualifying round, so leave that path alone.
     if ms_heading_div is None and not out.empty:
         out = out[out["round"].isin(BRACKET_ROUNDS)].reset_index(drop=True)
+
+    # In section mode every table is a draw table, so a header that is not a
+    # known round is a new spelling, not noise. Downstream code would skip the
+    # round without a word (the simulator replayed Hong Kong Open 2026's
+    # played semi-finals that way), so refuse the page instead: the
+    # orchestrator keeps the tournament's existing rows and reports it.
+    if ms_heading_div is not None and not out.empty:
+        unknown = sorted({r for r in out["round"] if not rounds.is_known(r)})
+        if unknown:
+            raise rounds.UnknownRound(
+                f"{tournament_name}: unknown round header(s) {unknown} - add "
+                "them to ALIASES in src/pipeline/rounds.py")
 
     # Tables were found and none of them yielded a match. That is not an empty
     # draw, it is a page this parser no longer understands - the 2025 World Tour

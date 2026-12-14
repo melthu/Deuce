@@ -32,8 +32,19 @@ inconsistent (Parupalli Kashyap, China Open 2012; Arnaud Merklé, Syed Modi
 
 `data_checks.py` reports any new collision that is not covered here, so a
 future spelling gets reviewed rather than silently splitting a player again.
+
+One class of variant is folded automatically, because every one of them so far
+was the same person and each blocked the scheduled refresh until an alias was
+added by hand: two spellings with exactly the same words, ignoring case,
+accents, hyphens and word order ("Rounak chouhan" / "Rounak Chouhan", "Zhe ying
+wu" / "Wu Zhe-ying"), where both nationalities are known and equal and the two
+never met. Those are recorded in data/config/auto_aliases.csv by the scraper
+(see `data_checks.safe_name_folds`) and merged into ALIASES below. Anything
+looser - a dropped middle name, a different nationality - still needs a person.
 """
 
+import csv
+import os
 import unicodedata
 
 # alias -> canonical. Canonical is the most frequent spelling, breaking ties
@@ -44,7 +55,7 @@ import unicodedata
 # keeps "Nguyen Tien Minh" (which won on frequency) and "Nguyen Hai Dang"
 # (which would otherwise have won its tie on the diacritic rule) consistent
 # with each other.
-ALIASES = {
+MANUAL_ALIASES = {
     "Chou Tien-Chen": "Chou Tien-chen",
     "Chen Chou-tien": "Chou Tien-chen",
     "Chou Tien Chen": "Chou Tien-chen",
@@ -195,6 +206,40 @@ ALIASES = {
     # data, as with Georges Julien Paul.
     "Sugi Gopinath Singh": "Sugi Sai Bala Singha Gopinath Singh",
 }
+
+
+AUTO_ALIASES_PATH = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+    "data", "config", "auto_aliases.csv")
+AUTO_ALIASES_HEADER = ["alias", "canonical", "nationality", "first_seen"]
+
+
+def load_auto_aliases(path: str | None = None) -> dict:
+    """alias -> canonical from the auto-fold file (empty if it does not exist)."""
+    path = path or AUTO_ALIASES_PATH
+    if not os.path.exists(path):
+        return {}
+    with open(path, newline="", encoding="utf-8") as f:
+        return {r["alias"]: r["canonical"] for r in csv.DictReader(f)}
+
+
+def record_auto_aliases(rows: list, path: str | None = None) -> None:
+    """Append (alias, canonical, nationality, first_seen) rows to the auto-fold
+    file and apply them to ALIASES in this process."""
+    if not rows:
+        return
+    path = path or AUTO_ALIASES_PATH
+    new_file = not os.path.exists(path)
+    with open(path, "a", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        if new_file:
+            w.writerow(AUTO_ALIASES_HEADER)
+        w.writerows(rows)
+    ALIASES.update({r[0]: r[1] for r in rows})
+
+
+# Hand-reviewed entries win over automatic ones.
+ALIASES = {**load_auto_aliases(), **MANUAL_ALIASES}
 
 
 # Pairs that look like variants but have been checked and judged distinct (or

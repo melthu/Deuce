@@ -8,7 +8,9 @@ import pandas as pd
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(
     os.path.dirname(os.path.abspath(__file__)))))  # repo root
-from src.pipeline.player_names import canonicalise
+from src.pipeline import review, rounds
+from src.pipeline.data_checks import safe_name_folds
+from src.pipeline.player_names import canonicalise, record_auto_aliases
 from src.pipeline.scraper_wiki_single import scrape_wiki_single
 
 CONFIG_PATH = "data/config/tournaments_config.csv"
@@ -120,6 +122,12 @@ def run_orchestrator(
                 tournament_name=row["tournament_name"],
                 tier=int(row["tier"]),
             )
+        except rounds.UnknownRound as e:
+            # Hold back this tournament (its existing rows are kept) rather
+            # than let an unrecognised round reach the simulator.
+            print(f"  WARNING: {e} - keeping existing rows.\n")
+            review.add("Tournaments held back", [str(e)])
+            continue
         except Exception as e:
             print(f"  WARNING: scrape failed ({e}) - skipping.\n")
             continue
@@ -173,6 +181,16 @@ def run_orchestrator(
     # means every consumer (features, the app, the exporter) is consistent
     # without each having to remember to canonicalise.
     master = canonicalise(master)
+
+    # Spellings that differ only in case, accents, hyphens or word order, with
+    # the same nationality and no meeting, are one player: fold them now
+    # instead of blocking the refresh until someone adds an alias by hand.
+    folds = safe_name_folds(master)
+    if folds:
+        for alias, target, nat, _ in folds:
+            print(f"Auto-alias: {alias!r} -> {target!r} ({nat})")
+        record_auto_aliases(folds)
+        master = canonicalise(master)
 
     # Canonicalising can *create* duplicates, so the de-dupe has to follow it.
     # The scraper already drops a match repeated across a page's half-bracket

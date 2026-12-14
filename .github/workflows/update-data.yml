@@ -87,6 +87,17 @@ jobs:
       - name: Test scraped names
         run: pytest -q tests/test_names.py
 
+      # Whatever this run found that needs a person (possible duplicate
+      # players, tournaments held back for an unknown round). The report job
+      # turns it into an issue; it never fails the run on its own.
+      - name: Keep review notes
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: needs-review
+          path: review/needs_review.md
+          if-no-files-found: ignore
+
       - name: Detect data changes
         id: diff
         run: |
@@ -189,3 +200,58 @@ jobs:
       - name: Deploy
         id: deploy
         uses: actions/deploy-pages@v4
+
+  # One issue, "Data refresh needs review", carries anything a scheduled run
+  # could not settle by itself: unreviewed name variants, tournaments held back
+  # for an unknown round, or a failed run. It is opened or updated when there
+  # is something to look at and closed by the first clean run. Push-triggered
+  # runs skip the scrape, so they say nothing about the data and are ignored.
+  report:
+    name: Report items needing review
+    needs: [refresh, publish]
+    if: always() && github.event_name != 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: needs-review
+          path: review
+
+      - name: Open, update or close the review issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          REFRESH: ${{ needs.refresh.result }}
+          PUBLISH: ${{ needs.publish.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Data refresh needs review"
+          body=""
+          if [ "$REFRESH" = failure ] || [ "$PUBLISH" = failure ]; then
+            body+=$'### Refresh failed\n\n'
+            body+="- Scrape & retrain: $REFRESH; Export & deploy: $PUBLISH. [Run log]($RUN_URL)"
+            body+=$'\n\n'
+          fi
+          if [ -s review/needs_review.md ]; then
+            body+="$(cat review/needs_review.md)"
+          fi
+          num=$(gh api "repos/$REPO/issues?state=open&per_page=100" \
+                --jq "map(select(.pull_request == null and .title == \"$title\"))[0].number // empty")
+          if [ -n "$body" ]; then
+            body+=$'\n\n'"_Last updated by [this run]($RUN_URL)._"
+            if [ -n "$num" ]; then
+              gh api -X PATCH "repos/$REPO/issues/$num" -f body="$body" > /dev/null
+              echo "Updated issue #$num"
+            else
+              gh api -X POST "repos/$REPO/issues" -f title="$title" -f body="$body" --jq '"Opened issue #\(.number)"'
+            fi
+          elif [ -n "$num" ]; then
+            gh api -X POST "repos/$REPO/issues/$num/comments" -f body="Nothing left to review as of [this run]($RUN_URL)." > /dev/null
+            gh api -X PATCH "repos/$REPO/issues/$num" -f state=closed > /dev/null
+            echo "Closed issue #$num"
+          else
+            echo "Nothing to report."
+          fi
