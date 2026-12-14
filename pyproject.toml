@@ -41,7 +41,7 @@ testpaths = ["tests"]
 filterwarnings = ["ignore::DeprecationWarning"]
 
 [project.urls]
-Site = "https://melthu.github.io/Deuce/"
+Site = "https://melthu.github.io/deuce/"
 
 # The repo is a set of scripts run from its root, not an importable library:
 # every module bootstraps `sys.path` to the repo root and imports `src.*` from
