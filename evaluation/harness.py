@@ -49,7 +49,7 @@ N_BOOT = 2000
 LEAK_CUTS = 2                            # truncation points tested per run
 TOL = 1e-6                               # how far a prediction may move when the future is removed
 
-INCUMBENT = "production"                 # the model the site ships today
+INCUMBENT = "kalman_juniors"             # the model the site ships today (src/modeling/kalman_model.py)
 
 
 # --------------------------------------------------------------------------- frame

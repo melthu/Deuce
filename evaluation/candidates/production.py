@@ -1,4 +1,4 @@
-"""The model the site ships: the tuned LightGBM from models/best_params.json on
+"""The model the site shipped until Dec 2026: the tuned LightGBM from models/best_params.json on
 all 31 engineered features plus tier, round and player ids, trained on
 mirrored rows (each match seen from both sides), as src/modeling/promote.py
 does. At prediction time both orientations are averaged, as the simulator

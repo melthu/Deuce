@@ -29,6 +29,7 @@ import pandas as pd
 
 from src.modeling.dataset import get_train_val_datasets, load_training_frame
 from src.pipeline import rounds
+from src.modeling import kalman_model
 from src.pipeline import elo as elo_model
 from src.pipeline.feature_engineering import EMA_ALPHA
 
@@ -306,6 +307,12 @@ def build_time_zero_state(df, tour_date, tier=None):
                     "rubber_game_rate": float(row.get(f"player_{side}_rubber_game_rate", 0.0)),
                     "avg_margin":       float(row.get(f"player_{side}_avg_victory_margin", 0.0)),
                     "seed":             float(row.get(f"player_{side}_seed", 0.0)),
+                    # Kalman rating state (src/modeling/kalman_model.py),
+                    # present when the exporter attached it to the frame.
+                    "k_mu":             float(row.get(f"player_{side}_k_mu", 0.0)),
+                    "k_P":              float(row.get(f"player_{side}_k_P", 0.01)),
+                    "j_mu":             float(row.get(f"player_{side}_j_mu", 0.0)),
+                    "n_wt":             float(row.get(f"player_{side}_n_wt", 0.0)),
                 }
 
     return r1_unique, player_stats
@@ -453,6 +460,11 @@ def predict_match(
     Order-invariant win probability for pa beating pb.
     Averages both slot assignments so P(A beats B) == 1 - P(B beats A) exactly.
     """
+    if model_payload.get("type") == "kalman":
+        # Symmetric by construction: every input is A minus B, no intercept.
+        return float(kalman_model.predict(
+            model_payload["w"],
+            kalman_model.state_features(player_stats[pa], player_stats[pb])))
     p_ab = _predict_one_direction(
         pa, pb, round_name, player_stats, h2h_rate_fn, h2h_last_fn,
         scaler, player_to_id, tier_to_id, round_to_id, model_payload, tier, nat_map,
@@ -512,6 +524,16 @@ class _MatchEngine:
                          (n_sims, 1))
         self.W = np.tile(np.array([player_stats[p]["win_streak"] for p in players],
                                   dtype=np.float64), (n_sims, 1))
+        self.kalman = model_payload.get("type") == "kalman"
+        if self.kalman:
+            # Per-player inputs that stay fixed through a simulated draw: a
+            # simulated match has a winner but no scoreline, so the points-based
+            # rating does not move. EMA form does, through self.M.
+            self.KS = {k: np.array([float(player_stats[p].get(k, d)) for p in players])
+                       for k, d in (("k_mu", 0.0), ("k_P", kalman_model.P0),
+                                    ("j_mu", 0.0), ("n_wt", 0.0),
+                                    ("avg_point_diff", 0.0), ("days_since", 0.0),
+                                    ("seed", 0.0), ("is_home", 0.0))}
 
     def win_prob(self, A, B, sim_idx, round_name):
         """P(A beats B) for every entry, order-invariantly averaged.
@@ -546,6 +568,21 @@ class _MatchEngine:
             if quote is not None:
                 ref, prob = quote
                 known_u[k] = prob if ref == pa_n else 1.0 - prob
+
+        if self.kalman:
+            k = self.KS
+            X = kalman_model.features(
+                k["k_mu"][A], k["k_P"][A], k["k_mu"][B], k["k_P"][B],
+                k["j_mu"][A], k["j_mu"][B], k["n_wt"][A], k["n_wt"][B],
+                self.M[sim_idx, A], self.M[sim_idx, B],
+                k["avg_point_diff"][A], k["avg_point_diff"][B],
+                k["days_since"][A], k["days_since"][B],
+                k["seed"][A], k["seed"][B], k["is_home"][A], k["is_home"][B])
+            p = kalman_model.predict(self.model_payload["w"], X)
+            kn = known_u[inv]
+            p = np.where(kn >= 0.0, kn, p)
+            fx = fixed_u[inv]
+            return np.where(fx >= 0.0, fx, p)
 
         SA, SB = self.static[A].copy(), self.static[B].copy()
         SA[:, STREAK_I] = self.W[sim_idx, A]

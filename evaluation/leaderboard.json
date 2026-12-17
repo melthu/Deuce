@@ -3,8 +3,8 @@
  "models": {
   "elo": {
    "about": "Elo alone: the pipeline's fitted Elo expectancy, with nothing fitted on top.",
-   "commit": "fa18388",
-   "delta": "+0.0066 [+0.0000, +0.0135]",
+   "commit": "e92dbb2",
+   "delta": "+0.0211 [+0.0151, +0.0274]",
    "metrics": {
     "accuracy": 0.6584203774967932,
     "auc": 0.7281661327858368,
@@ -18,8 +18,8 @@
   },
   "kalman": {
    "about": "No Elo: a Kalman-filter rating fitted on points won, plus the P6 inputs other than Elo, in a symmetric logistic regression.",
-   "commit": "fa18388",
-   "delta": "-0.0096 [-0.0148, -0.0042]",
+   "commit": "e92dbb2",
+   "delta": "+0.0049 [+0.0022, +0.0077]",
    "metrics": {
     "accuracy": 0.6754627084478652,
     "auc": 0.7452462659693969,
@@ -33,8 +33,8 @@
   },
   "kalman_extra": {
    "about": "Kalman plus extra events: the `kalman` candidate, with continental championships and multi-sport Games (Asian, Commonwealth, Pan American, European and SEA Games, the Olympics) fed into the rating as well.",
-   "commit": "fa18388",
-   "delta": "-0.0131 [-0.0188, -0.0076]",
+   "commit": "e92dbb2",
+   "delta": "+0.0013 [+0.0004, +0.0023]",
    "metrics": {
     "accuracy": 0.6776617188931647,
     "auc": 0.7507132818084586,
@@ -48,8 +48,8 @@
   },
   "kalman_juniors": {
    "about": "Kalman plus extra events plus junior results: `kalman_extra`, with one more input, how a player did at the World, Asian and European junior championships, which counts most for players new to the World Tour.",
-   "commit": "fa18388",
-   "delta": "-0.0145 [-0.0204, -0.0088]",
+   "commit": "e92dbb2",
+   "delta": "incumbent",
    "metrics": {
     "accuracy": 0.682059739783764,
     "auc": 0.7521382330336077,
@@ -63,8 +63,8 @@
   },
   "p6": {
    "about": "P6: symmetric logistic regression on the Elo logit plus five A-minus-B differences (form, point difference, log rest days, seeded, home).",
-   "commit": "fa18388",
-   "delta": "-0.0048 [-0.0098, +0.0002]",
+   "commit": "e92dbb2",
+   "delta": "+0.0097 [+0.0061, +0.0134]",
    "metrics": {
     "accuracy": 0.6716144401685908,
     "auc": 0.7404759377401792,
@@ -77,9 +77,9 @@
    "source": "b4c264ee49d2"
   },
   "production": {
-   "about": "The model the site ships: the tuned LightGBM from models/best_params.json on all 31 engineered features plus tier, round and player ids, trained on mirrored rows (each match seen from both sides), as src/modeling/promote.py does.",
-   "commit": "fa18388",
-   "delta": "incumbent",
+   "about": "The model the site shipped until Dec 2026: the tuned LightGBM from models/best_params.json on all 31 engineered features plus tier, round and player ids, trained on mirrored rows (each match seen from both sides), as src/modeling/promote.py does.",
+   "commit": "e92dbb2",
+   "delta": "+0.0145 [+0.0088, +0.0204]",
    "metrics": {
     "accuracy": 0.6708814366868243,
     "auc": 0.7375120257552712,
@@ -89,7 +89,7 @@
     "n": 5457
    },
    "recorded": "2026-12-17",
-   "source": "55bd20bf4570"
+   "source": "d6e139614cb5"
   }
  },
  "n": 5457,
