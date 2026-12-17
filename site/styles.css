@@ -105,7 +105,7 @@ h2 { font-size: 16px; font-weight: 600; margin: 0; }
 .hero-box .v .tc { vertical-align: 3px; margin-left: 4px; }
 .hero-box .s { font-size: 13px; color: var(--mut); }
 .latest { padding-top: 26px; }
-.trow { display: grid; grid-template-columns: 112px minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.1fr); gap: 4px 16px;
+.trow { display: grid; grid-template-columns: 150px minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.1fr); gap: 4px 16px;
         padding: 12px 6px; border-bottom: 1px solid var(--hair); align-items: baseline; }
 .trow .nm { font-weight: 600; }
 .trow .dt { font-size: 12px; color: var(--faint); margin-left: 6px; }
