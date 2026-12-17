@@ -140,7 +140,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+      url: ${{ steps.deploy_first.outputs.page_url || steps.deploy_retry.outputs.page_url }}
     steps:
       # Take main's tip rather than the triggering SHA, so we pick up the
       # auto-refresh commit the job above may have just pushed.
@@ -197,8 +197,21 @@ jobs:
         with:
           path: site
 
+      # deploy-pages sometimes looks up the artifact before GitHub has
+      # registered it ("No artifacts named github-pages"), which failed the
+      # 2026-12-14 and 12-16 runs. Wait and try once more before failing.
       - name: Deploy
-        id: deploy
+        id: deploy_first
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+
+      - name: Wait before retrying deploy
+        if: steps.deploy_first.outcome == 'failure'
+        run: sleep 60
+
+      - name: Deploy (retry)
+        id: deploy_retry
+        if: steps.deploy_first.outcome == 'failure'
         uses: actions/deploy-pages@v4
 
   # One issue, "Data refresh needs review", carries anything a scheduled run
