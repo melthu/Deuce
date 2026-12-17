@@ -1,8 +1,8 @@
 # Deuce
 
 Win probabilities for men's singles on the Badminton World Federation (BWF) World Tour. Deuce
-scrapes match history from Wikipedia and other public sources, predicts each match's win probability with whichever model currently scores best
-on the evaluation, and simulates live draws to estimate each player's chance of winning the tournament. Results are published at
+scrapes match history from Wikipedia and other public sources, uses a model to predict each match's win probability, and
+simulates live draws to estimate each player's chance of winning the tournament. Results are published at
 [melthu.github.io/deuce](https://melthu.github.io/deuce/) and refreshed daily.
 
 Model changes are judged by one fixed score: run `make eval`, and see [evaluation/](evaluation/README.md).
