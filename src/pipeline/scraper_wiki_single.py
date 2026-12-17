@@ -1,8 +1,10 @@
 import os
 import re
 import sys
+import time
 
 import pandas as pd
+
 import requests
 from bs4 import BeautifulSoup
 
@@ -40,6 +42,24 @@ _VOIDED_RE = re.compile(r"void", re.IGNORECASE)
 BRACKET_ROUNDS = rounds.SPELLINGS
 
 
+_HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
+_RETRY_STATUSES = {429, 500, 502, 503, 504}
+
+
+def _get(url: str, retries: int = 3, timeout: int = 30) -> requests.Response:
+    """GET with backoff. A single Wikipedia timeout used to cost a tournament
+    its refresh (the 2026-09-29 calendar run read-timed-out at 15 s)."""
+    for attempt in range(retries + 1):
+        try:
+            resp = requests.get(url, headers=_HEADERS, timeout=timeout)
+            if resp.status_code not in _RETRY_STATUSES or attempt == retries:
+                return resp
+        except (requests.ConnectionError, requests.Timeout):
+            if attempt == retries:
+                raise
+        time.sleep(3 * 2 ** attempt)
+
+
 def scrape_wiki_single(url: str, tournament_name: str, tier: int) -> pd.DataFrame:
     """
     Scrapes Men's Singles match results from a BWF tournament Wikipedia page.
@@ -51,11 +71,7 @@ def scrape_wiki_single(url: str, tournament_name: str, tier: int) -> pd.DataFram
     4. Extracts player nationality from the <a title> inside each flagicon span.
     5. Determines the winner by checking if the flagicon's parent is a <b> tag.
     """
-    resp = requests.get(
-        url,
-        headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"},
-        timeout=15,
-    )
+    resp = _get(url)
     resp.raise_for_status()
     soup = BeautifulSoup(resp.text, "html.parser")
 

@@ -1,0 +1,109 @@
+name: PR checks
+
+# The publish job used to be the first place a change met the test suite, so a
+# bad merge froze the site until someone fixed main (2026-11-22 to 11-25 and
+# 2026-12-11 to 12-14). This runs the same build, gate and browser check on the
+# pull request, before anything reaches main. It never deploys.
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths: ["formal/**", "tests/test_formal_spec.py"]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build, test and smoke-test the site
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            pyproject.toml
+            constraints.txt
+
+      - name: Install dependencies
+        run: pip install -c constraints.txt ".[dev]"
+
+      - name: Sanity-check the committed data
+        run: python src/pipeline/data_checks.py
+
+      - name: Rebuild derived dataset
+        run: |
+          python src/pipeline/feature_engineering.py
+          python src/pipeline/data_loader.py
+
+      # Main's last published payload: only what this change touches is rebuilt.
+      - name: Restore the live export
+        uses: actions/cache/restore@v4
+        with:
+          path: site/data
+          key: export-${{ github.run_id }}
+          restore-keys: export-
+
+      - name: Keep a copy of the live payload
+        run: |
+          if [ -f site/data/tournaments.json ]; then cp -r site/data "$RUNNER_TEMP/live-data"; fi
+
+      - name: Export static payload
+        run: python src/serving/export_static.py
+
+      - name: Tests
+        run: pytest -q
+
+      - name: Publish gate
+        run: |
+          if [ -d "$RUNNER_TEMP/live-data" ]; then
+            python src/serving/check_export.py site/data --previous "$RUNNER_TEMP/live-data"
+          else
+            python src/serving/check_export.py site/data
+          fi
+
+      - name: Browser smoke test
+        run: |
+          python -m playwright install --with-deps chromium
+          python tools/smoke_site.py site
+
+  proofs:
+    name: Lean proofs
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install elan
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+            | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      # `lake build` fails on any proof that no longer goes through, and on a
+      # `sorry` (warnings are errors below).
+      - name: Check the proofs
+        working-directory: formal
+        run: |
+          lake build 2>&1 | tee build.log
+          if grep -q "declaration uses 'sorry'" build.log; then
+            echo "::error::a proof uses sorry"; exit 1
+          fi
+
+      # The Python tests compare rounds.py with formal/spec.json; this makes
+      # sure spec.json is what the proved definitions actually produce.
+      - name: Spec matches the proved definitions
+        working-directory: formal
+        run: |
+          lake exe spec > spec.json
+          git diff --exit-code spec.json

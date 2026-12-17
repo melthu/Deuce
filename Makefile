@@ -1,4 +1,4 @@
-.PHONY: install test data update features train train_tabnet export site all simulate cv tune eval help
+.PHONY: install test data update features train train_tabnet export site all simulate cv tune eval gate smoke proofs monitor help
 
 install:     ## Install deps (extras: [deep] TabNet, [research] Optuna, [dev] pytest)
 	python3 -m pip install .
@@ -41,6 +41,18 @@ tune:        ## Optuna hyperparameter search (50 trials) + retrain best models
 
 eval:        ## Score models from 2021 to the latest match (MODEL="kalman" for one; see evaluation/README.md)
 	python3 -m evaluation.run $(MODEL) $(ARGS)
+
+gate:        ## Publish gate on the built payload (counts, structure, bracket invariants)
+	python3 src/serving/check_export.py site/data
+
+smoke:       ## Load the built site in headless Chromium and check it paints
+	python3 tools/smoke_site.py site
+
+proofs:      ## Check the Lean proofs in formal/ and regenerate formal/spec.json (needs elan)
+	cd formal && lake build && lake exe spec > spec.json
+
+monitor:     ## Run the live-site check locally
+	python3 tools/monitor_site.py https://melthu.github.io/deuce/
 
 help:        ## Show this help message
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'

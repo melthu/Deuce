@@ -19,7 +19,12 @@ on:
     # the later-round predictions, whose Elo and form now carry the tournament's
     # own completed rounds (see order_by_round / row_player_state).
     - cron: "0 0,3,9,12,15,18,21 * * *"
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      allow_removals:
+        description: "Publish even if tournaments disappear from the live site (after a deliberate rename or removal)"
+        type: boolean
+        default: false
   # Anything the exported payload depends on republishes without waiting for
   # the schedule: the frontend, the code that builds it, the data it is built
   # from, and the model that makes the calls.
@@ -30,6 +35,8 @@ on:
       - "src/**"
       - "data/**"
       - "models/**"
+      - "constraints.txt"
+      - "tools/**"
       - ".github/workflows/update-data.yml"
 
 permissions:
@@ -67,10 +74,12 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
-          cache-dependency-path: pyproject.toml
+          cache-dependency-path: |
+            pyproject.toml
+            constraints.txt
 
       - name: Install dependencies
-        run: pip install ".[dev]"
+        run: pip install -c constraints.txt ".[dev]"
 
       - name: Rebuild tournament calendar
         run: python src/pipeline/build_config.py
@@ -125,7 +134,16 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add data/config data/raw models/best_model.pkl
           git commit -m "Auto-refresh: new tournament data + retrained model ($(date -u +%F))"
-          git push
+          # A merge can land on main while this run scrapes; the 2026-12-11
+          # refresh lost its data to "rejected (fetch first)". Replay this
+          # commit on top and try again rather than drop the scrape.
+          for attempt in 1 2 3 4; do
+            git push && exit 0
+            echo "Push rejected (attempt $attempt); rebasing onto origin/main"
+            git pull --rebase origin main
+            sleep $((attempt * 5))
+          done
+          exit 1
 
   publish:
     name: Export & deploy to Pages
@@ -152,10 +170,12 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
-          cache-dependency-path: pyproject.toml
+          cache-dependency-path: |
+            pyproject.toml
+            constraints.txt
 
       - name: Install dependencies
-        run: pip install ".[dev]"
+        run: pip install -c constraints.txt ".[dev]"
 
       # The engineered and mirrored datasets are derived from data/raw, so they
       # are not tracked. Rebuilding them here (~30s) also guarantees the site is
@@ -175,6 +195,12 @@ jobs:
           key: export-${{ github.run_id }}
           restore-keys: export-
 
+      # What is live now, to compare the new export against. The cache was
+      # saved by the last run that passed the gate, i.e. the last deploy.
+      - name: Keep a copy of the live payload
+        run: |
+          if [ -f site/data/tournaments.json ]; then cp -r site/data "$RUNNER_TEMP/live-data"; fi
+
       - name: Export static payload
         run: python src/serving/export_static.py
 
@@ -183,8 +209,29 @@ jobs:
       - name: Tests
         run: pytest -q
 
+      # Counts, structure, the bracket invariants proved in formal/, and
+      # "nothing the live site shows disappears". A failure here keeps the last
+      # good build live and opens the review issue.
       - name: Publish gate
-        run: python src/serving/check_export.py site/data
+        env:
+          ALLOW_REMOVALS: ${{ inputs.allow_removals }}
+        run: |
+          if [ "$ALLOW_REMOVALS" = true ] || [ ! -d "$RUNNER_TEMP/live-data" ]; then
+            python src/serving/check_export.py site/data
+          else
+            python src/serving/check_export.py site/data --previous "$RUNNER_TEMP/live-data"
+          fi
+
+      # The JSON can be perfect and the page still blank (a script error, a
+      # missing file). Load the exact build about to ship in Chromium.
+      - name: Browser smoke test
+        run: |
+          python -m playwright install --with-deps chromium
+          python tools/smoke_site.py site
+
+      # Read by the live-site monitor to tell how old the deploy is.
+      - name: Stamp the build
+        run: python tools/write_meta.py site/data
 
       - name: Save export for the next run
         uses: actions/cache/save@v4
