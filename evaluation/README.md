@@ -64,3 +64,11 @@ again. If any prediction up to the cut moves, the run fails with `LEAK`.
 - `elo`: the fitted Elo rating alone. The floor.
 - `p6`: logistic regression on Elo plus five differences (form, points, rest, seeded, home).
 - `kalman`: no Elo. A points-based Kalman rating plus the same five differences.
+- `kalman_extra`: `kalman`, with continental championships and multi-sport Games
+  (`data/external/extra_events.csv`) also moving the rating.
+- `kalman_juniors`: `kalman_extra` plus a junior-championship rating that fades as a
+  player builds a World Tour record (`data/external/junior_events.csv`).
+
+Every variant tried while hillclimbing, kept or not, is logged in
+[HILLCLIMB.md](HILLCLIMB.md), so a small gain can be weighed against how many
+tries it took.

@@ -6,6 +6,8 @@ Scored: every contested match from 2021 through 2026-12-09 (5,457 matches), each
 
 | Model | Log loss | vs production | Accuracy | Calibration error | What it is |
 |---|---|---|---|---|---|
+| `kalman_juniors` | 0.5879 | -0.0145 [-0.0204, -0.0088] | 68.2% | 0.0159 | Kalman plus extra events plus junior results: `kalman_extra`, with one more input, how a player did at the World, Asian and European junior championships, which counts most for players new to the World Tour. |
+| `kalman_extra` | 0.5892 | -0.0131 [-0.0188, -0.0076] | 67.8% | 0.0174 | Kalman plus extra events: the `kalman` candidate, with continental championships and multi-sport Games (Asian, Commonwealth, Pan American, European and SEA Games, the Olympics) fed into the rating as well. |
 | `kalman` | 0.5928 | -0.0096 [-0.0148, -0.0042] | 67.5% | 0.0160 | No Elo: a Kalman-filter rating fitted on points won, plus the P6 inputs other than Elo, in a symmetric logistic regression. |
 | `p6` | 0.5975 | -0.0048 [-0.0098, +0.0002] | 67.2% | 0.0192 | P6: symmetric logistic regression on the Elo logit plus five A-minus-B differences (form, point difference, log rest days, seeded, home). |
 | `production` | 0.6023 | incumbent | 67.1% | 0.0243 | The model the site ships: the tuned LightGBM from models/best_params.json on all 31 engineered features plus tier, round and player ids, trained on mirrored rows (each match seen from both sides), as src/modeling/promote.py does. |
