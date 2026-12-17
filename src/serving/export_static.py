@@ -36,7 +36,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(
 from src.modeling.dataset import CONT_COLS, encode_split, load_training_frame
 from src.pipeline.feature_engineering import order_by_round
 from src.pipeline.player_names import fold_ascii
-from src.modeling.pit_model import train_point_in_time
+from src.modeling import kalman_model
 from src.serving.simulate import (
     GROUP_ROUND,
     ROUND_ORDER,
@@ -70,7 +70,7 @@ STALE_AFTER_DAYS = 21
 
 # Bump when the payload shape or any exported computation changes, so a
 # rerun regenerates files that would otherwise look up to date.
-EXPORT_VERSION = 12
+EXPORT_VERSION = 13
 
 # ...and because a bump is easy to forget, the code that computes a shard is
 # part of its fingerprint too. Changing it rebuilds every shard once (~25 min
@@ -78,7 +78,8 @@ EXPORT_VERSION = 12
 # never have produced. The lucky-loser fix in simulate.py would otherwise have
 # reached no existing tournament.
 _CODE = ("src/serving/export_static.py", "src/serving/simulate.py",
-         "src/pipeline/rounds.py")
+         "src/pipeline/rounds.py", "src/modeling/kalman_model.py",
+         "data/external/extra_events.csv", "data/external/junior_events.csv")
 
 
 def _code_hash() -> str:
@@ -226,9 +227,11 @@ def group_shap(sv: np.ndarray) -> list:
 # ----------------------------------------------------------------------
 # per-tournament export
 # ----------------------------------------------------------------------
-def export_tournament(cfg_row, df, raw, nat_map, fallback_payload, out_dir):
-    """Returns (status, bytes) where status is 'skip' | 'write' | 'thin'."""
-    import shap
+def export_tournament(cfg_row, df, raw, nat_map, served, pre, out_dir):
+    """Returns (status, bytes) where status is 'skip' | 'write' | 'thin'.
+
+    `served` is the kalman_model.Served context; `pre` the global preprocessors,
+    kept only because the simulator's signature still carries them."""
 
     tour_date = pd.Timestamp(cfg_row["start_date"])
     date_key  = tour_date.strftime("%Y-%m-%d")
@@ -253,13 +256,10 @@ def export_tournament(cfg_row, df, raw, nat_map, fallback_payload, out_dir):
         except (ValueError, OSError):
             pass  # unreadable or truncated - regenerate
 
-    pit = train_point_in_time(df, date_key)
-    if pit is None:
-        payload, pre = fallback_payload
-        model_label  = "preloaded (insufficient history)"
-    else:
-        payload, pre = pit
-        model_label  = "point-in-time"
+    # Fit on every completed match before the tournament: a point-in-time model,
+    # so a past event's numbers are what the model could have said that day.
+    payload     = served.fit_before(tour_date)
+    model_label = "point-in-time"
 
     df_t = df[~same_day | mine]          # drop a co-dated tournament's rows
     r1, stats = build_time_zero_state(df_t, date_key, tier)
@@ -273,10 +273,6 @@ def export_tournament(cfg_row, df, raw, nat_map, fallback_payload, out_dir):
     h2h_rate, h2h_last = build_h2h_lookups(df, date_key)
     scaler, p2i, t2i, r2i = (pre["scaler"], pre["player_to_id"],
                              pre["tier_to_id"], pre["round_to_id"])
-
-    est = payload["model"]
-    explainer = shap.TreeExplainer(est)
-    n_feat = getattr(est, "n_features_in_", 0) or len(FEATURE_NAMES)
 
     # Seeds and scores live in the raw scrape, not the engineered frame.
     # Scores are stored winner-perspective, so they read correctly regardless
@@ -302,11 +298,9 @@ def export_tournament(cfg_row, df, raw, nat_map, fallback_payload, out_dir):
         p = predict_match(pa, pb, rnd, rstats, h2h_rate, h2h_last,
                           scaler, p2i, t2i, r2i, payload, tier=tier, nat_map=nat_map)
 
-        cat, cont, _ = encode_split(row.to_frame().T, pre)
-        X  = np.hstack([cat.astype(np.float64), cont])[:, :n_feat]
-        sv = np.array(explainer.shap_values(X))
-        if sv.ndim == 3:
-            sv = sv[..., 1] if sv.shape[-1] == 2 else sv[0]
+        # The model is linear in log-odds, so each input's push is exact:
+        # weight times input, no SHAP approximation needed.
+        x = kalman_model.state_features(rstats[pa], rstats[pb])
 
         pending = int(row.get("is_pending", 0)) == 1
         matches.append({
@@ -325,7 +319,7 @@ def export_tournament(cfg_row, df, raw, nat_map, fallback_payload, out_dir):
             # Elo, form, h2h and training, so the prediction beside them is
             # real but the result never fed anything back.
             "wo": int(row.get("is_walkover", 0)) == 1,
-            "shap": group_shap(sv.reshape(-1)),
+            "shap": kalman_model.contributions(payload["w"], x),
         })
 
     played = [m for m in matches if not m["pending"]]
@@ -490,6 +484,7 @@ _STAT_COLS = {
     "matches_last_7_days": "matches_7d", "avg_point_diff": "avg_point_diff",
     "avg_games_per_match": "avg_games_pm", "rubber_game_rate": "rubber_game_rate",
     "avg_victory_margin": "avg_margin", "seed": "seed",
+    "k_mu": "k_mu", "k_P": "k_P", "j_mu": "j_mu", "n_wt": "n_wt",
 }
 
 
@@ -576,11 +571,10 @@ def latest_player_state(df: pd.DataFrame) -> dict:
     return out
 
 
-def export_players(df, raw, nat_map, out_dir):
+def export_players(df, raw, nat_map, served, pre, out_dir):
     """Current-form cards, the roster index, and each player's matchup row."""
-    from src.modeling.dataset import get_train_val_datasets
-    _, _, _, pre = get_train_val_datasets(DATA_PATH)
-    payload = load_model()
+    as_of = (df["start_date"].max() + pd.Timedelta(days=1)).strftime("%Y-%m-%d")
+    payload = served.fit_before(as_of)
 
     recent = raw[pd.to_datetime(raw["start_date"]) >= pd.Timestamp(ACTIVE_SINCE)]
     roster = sorted(set(recent["player_a"]) | set(recent["player_b"]))
@@ -588,8 +582,11 @@ def export_players(df, raw, nat_map, out_dir):
 
     stats = latest_player_state(df)
     roster = [p for p in roster if p in stats]
+    # The rating as it stands today, after each player's latest result. The
+    # latest row only carries the rating going into that match.
+    for name in roster:
+        stats[name].update(served.current_state(name, as_of))
 
-    as_of = (df["start_date"].max() + pd.Timedelta(days=1)).strftime("%Y-%m-%d")
     h2h_rate, h2h_last = build_h2h_lookups(df, as_of)
 
     completed = df[df["is_pending"] == 0].sort_values("start_date")
@@ -652,6 +649,8 @@ def export_matchups(roster, stats, h2h_rate, h2h_last, pre, payload,
     scaler, p2i, t2i, r2i = (pre["scaler"], pre["player_to_id"],
                              pre["tier_to_id"], pre["round_to_id"])
     rows = {n: {} for n in roster}
+    # "If the two played today, at a neutral venue": nobody is at home.
+    stats = {n: {**stats[n], "is_home": 0} for n in roster}
     for i, a in enumerate(roster):
         for b in roster[i + 1:]:
             p = float(predict_match(a, b, "quarter-finals", stats,
@@ -821,13 +820,15 @@ def main():
     nat_map = load_nat_map(raw)
     from src.modeling.dataset import get_train_val_datasets
     _, _, _, global_pre = get_train_val_datasets(DATA_PATH)
-    fallback = (load_model(), global_pre)
+    # Rating state for every row, attached to df as player columns, and the
+    # point-in-time fits. Built from the whole raw file in playing order.
+    served = kalman_model.Served(df, pd.read_csv(RAW_PATH))
 
     print(f"Exporting {len(cfg)} tournaments ({args.since}+) to {args.out}/")
     n_write = n_skip = n_thin = 0
     total_bytes = 0
     for _, row in cfg.iterrows():
-        status, size = export_tournament(row, df, raw, nat_map, fallback, args.out)
+        status, size = export_tournament(row, df, raw, nat_map, served, global_pre, args.out)
         total_bytes += size
         if status == "write":
             n_write += 1
@@ -851,7 +852,7 @@ def main():
     total_bytes += idx_bytes + export_record(index, args.out)
 
     if not args.skip_players:
-        roster, pbytes = export_players(df, raw, nat_map, args.out)
+        roster, pbytes = export_players(df, raw, nat_map, served, global_pre, args.out)
         total_bytes += pbytes
         print(f"  {len(roster)} active players -> player/*.json ({pbytes/1024:.0f} KB)")
 

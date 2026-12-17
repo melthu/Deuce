@@ -26,8 +26,8 @@ There is no separate locked test season. The window grows as new
 tournaments are scraped, and every run re-scores the incumbent on the same
 matches, so tournaments played after a change are its fresh check.
 
-Each result is shown against the **incumbent** (`production`, the model the
-site ships) as a difference with a 95% interval. The interval comes from a
+Each result is shown against the **incumbent** (`kalman_juniors`, the model
+the site ships, served by `src/modeling/kalman_model.py`) as a difference with a 95% interval. The interval comes from a
 bootstrap that resamples whole tournaments, because matches inside one event
 are not independent. If the interval crosses zero, the change is noise.
 
@@ -60,7 +60,7 @@ again. If any prediction up to the cut moves, the run fails with `LEAK`.
 
 ## Current candidates
 
-- `production`: the LightGBM the site ships today.
+- `production`: the LightGBM the site shipped until Dec 2026.
 - `elo`: the fitted Elo rating alone. The floor.
 - `p6`: logistic regression on Elo plus five differences (form, points, rest, seeded, home).
 - `kalman`: no Elo. A points-based Kalman rating plus the same five differences.
