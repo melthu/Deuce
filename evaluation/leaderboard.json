@@ -1,106 +1,67 @@
 {
- "dev_fingerprint": "0f65774cb143",
- "dev_n": 4364,
+ "fingerprint": "3b38335b14c9",
  "models": {
   "elo": {
    "about": "Elo alone: the pipeline's fitted Elo expectancy, with nothing fitted on top.",
-   "commit": "460c195",
-   "dev": {
-    "accuracy": 0.6617781851512374,
-    "auc": 0.7318098171368729,
-    "brier": 0.20947149131971746,
-    "calibration_error": 0.029109500687442693,
-    "log_loss": 0.6058695124018375,
-    "n": 4364
+   "commit": "7c93778",
+   "delta": "+0.0066 [+0.0000, +0.0135]",
+   "metrics": {
+    "accuracy": 0.6584203774967932,
+    "auc": 0.7281661327858368,
+    "brier": 0.21087623195568458,
+    "calibration_error": 0.028375509437419812,
+    "log_loss": 0.6089603531977821,
+    "n": 5457
    },
-   "dev_delta": "+0.0054 [-0.0022, +0.0140]",
    "recorded": "2026-12-17",
-   "source": "09e109e6d01b",
-   "test": {
-    "accuracy": 0.6450137236962489,
-    "auc": 0.7137174275554008,
-    "brier": 0.21648491277486184,
-    "calibration_error": 0.054743458371454695,
-    "log_loss": 0.6213010935761002,
-    "n": 1093
-   },
-   "test_delta": "+0.0113 [-0.0010, +0.0227]",
-   "test_looks": 1
+   "source": "09e109e6d01b"
   },
   "kalman": {
    "about": "No Elo: a Kalman-filter rating fitted on points won, plus the P6 inputs other than Elo, in a symmetric logistic regression.",
-   "commit": "460c195",
-   "dev": {
-    "accuracy": 0.6746104491292392,
-    "auc": 0.7484944910770492,
-    "brier": 0.20302864722911218,
-    "calibration_error": 0.015950402310652076,
-    "log_loss": 0.5902645458751614,
-    "n": 4364
+   "commit": "7c93778",
+   "delta": "-0.0096 [-0.0148, -0.0042]",
+   "metrics": {
+    "accuracy": 0.6754627084478652,
+    "auc": 0.7452462659693969,
+    "brier": 0.20422249184814648,
+    "calibration_error": 0.015961247713360535,
+    "log_loss": 0.5927884562748396,
+    "n": 5457
    },
-   "dev_delta": "-0.0102 [-0.0163, -0.0037]",
    "recorded": "2026-12-17",
-   "source": "97834be3297d",
-   "test": {
-    "accuracy": 0.6788655077767612,
-    "auc": 0.7322412788556197,
-    "brier": 0.20898913221179294,
-    "calibration_error": 0.033126447931442815,
-    "log_loss": 0.6028656246043868,
-    "n": 1093
-   },
-   "test_delta": "-0.0071 [-0.0181, +0.0037]",
-   "test_looks": 1
+   "source": "97834be3297d"
   },
   "p6": {
    "about": "P6: symmetric logistic regression on the Elo logit plus five A-minus-B differences (form, point difference, log rest days, seeded, home).",
-   "commit": "460c195",
-   "dev": {
-    "accuracy": 0.672089825847846,
-    "auc": 0.7435166461169427,
-    "brier": 0.20497038420282132,
-    "calibration_error": 0.021975490895301916,
-    "log_loss": 0.5951415480638074,
-    "n": 4364
+   "commit": "7c93778",
+   "delta": "-0.0048 [-0.0098, +0.0002]",
+   "metrics": {
+    "accuracy": 0.6716144401685908,
+    "auc": 0.7404759377401792,
+    "brier": 0.20611329158177447,
+    "calibration_error": 0.0191581542335257,
+    "log_loss": 0.5975469216016791,
+    "n": 5457
    },
-   "dev_delta": "-0.0053 [-0.0110, +0.0005]",
    "recorded": "2026-12-17",
-   "source": "b4c264ee49d2",
-   "test": {
-    "accuracy": 0.6697163769441903,
-    "auc": 0.7276739373564334,
-    "brier": 0.2106765558102756,
-    "calibration_error": 0.025656566416230642,
-    "log_loss": 0.6071508100914075,
-    "n": 1093
-   },
-   "test_delta": "-0.0028 [-0.0114, +0.0058]",
-   "test_looks": 1
+   "source": "b4c264ee49d2"
   },
   "production": {
    "about": "The model the site ships: the tuned LightGBM from models/best_params.json on all 31 engineered features plus tier, round and player ids, trained on mirrored rows (each match seen from both sides), as src/modeling/promote.py does.",
-   "commit": "460c195",
-   "dev": {
-    "accuracy": 0.6714023831347388,
-    "auc": 0.7400625905091373,
-    "brier": 0.20692809299210368,
-    "calibration_error": 0.024460943213325738,
-    "log_loss": 0.6004347163658205,
-    "n": 4364
+   "commit": "7c93778",
+   "delta": "incumbent",
+   "metrics": {
+    "accuracy": 0.6708814366868243,
+    "auc": 0.7375120257552712,
+    "brier": 0.20782330786331404,
+    "calibration_error": 0.024302294738015647,
+    "log_loss": 0.6023425286523671,
+    "n": 5457
    },
-   "dev_delta": "incumbent",
    "recorded": "2026-12-17",
-   "source": "55bd20bf4570",
-   "test": {
-    "accuracy": 0.6688014638609332,
-    "auc": 0.7273792701629376,
-    "brier": 0.2113976149977714,
-    "calibration_error": 0.032356668816032344,
-    "log_loss": 0.6099598139391826,
-    "n": 1093
-   },
-   "test_delta": "incumbent",
-   "test_looks": 1
+   "source": "55bd20bf4570"
   }
- }
+ },
+ "n": 5457,
+ "through": "2026-12-09"
 }

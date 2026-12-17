@@ -1,10 +1,10 @@
 """
 Score candidate models on the fixed protocol.
 
-    python3 -m evaluation.run                 # every candidate, dev seasons
+    python3 -m evaluation.run                 # every candidate, 2021 to the latest match
     python3 -m evaluation.run kalman          # one candidate against the incumbent
     python3 -m evaluation.run kalman --record # ...and write it to the leaderboard
-    python3 -m evaluation.run kalman --test   # one look at the locked test season (logged)
+    python3 -m evaluation.run kalman --since 2027-03-01   # only matches played since a change
 
 See evaluation/README.md for the rules.
 """
@@ -28,7 +28,6 @@ from evaluation import harness as H  # noqa: E402
 HERE = os.path.dirname(os.path.abspath(__file__))
 BOARD_JSON = os.path.join(HERE, "leaderboard.json")
 BOARD_MD = os.path.join(HERE, "LEADERBOARD.md")
-TEST_LOG = os.path.join(HERE, "test_log.jsonl")
 
 
 def _git(*args) -> str:
@@ -57,40 +56,23 @@ def _print_table(rows, title):
               f"{m['calibration_error']:>11.4f}{m['n']:>7}   {r['delta']}")
 
 
-def _evaluate(frame, names, seasons, start, split, leak=True):
-    out, inc = {}, None
+def _evaluate(frame, names, mask, leak=True):
+    start = int(frame.season.values[mask].min())
+    out = {}
     for n in [H.INCUMBENT] + [x for x in names if x != H.INCUMBENT]:
         cand = H.load_candidate(n)
         p = H.run(cand, frame, start)
         if leak:
-            H.leak_check(cand, frame, p, seasons)
-        s = H.score(frame, p, n, split, seasons=seasons)
-        out[n] = (cand, s)
-        if n == H.INCUMBENT:
-            inc = s
+            H.leak_check(cand, frame, p, mask)
+        out[n] = (cand, H.score(frame, p, n, mask))
+    inc = out[H.INCUMBENT][1]
     rows = []
     for n, (cand, s) in out.items():
-        if n not in names and n != H.INCUMBENT:
-            continue
         d = H.compare(frame, s, inc) if n != H.INCUMBENT else (0.0, 0.0, 0.0)
-        rows.append(dict(name=n, cand=cand, scored=s, metrics=s.metrics, d=d,
+        rows.append(dict(name=n, cand=cand, metrics=s.metrics, d=d,
                          delta="incumbent" if n == H.INCUMBENT else _fmt_delta(d)))
     rows.sort(key=lambda r: r["metrics"]["log_loss"])
     return rows
-
-
-def _live(frame, names):
-    rows = []
-    for n in [H.INCUMBENT] + [x for x in names if x != H.INCUMBENT]:
-        p = H.run(H.load_candidate(n), frame, H.LIVE_FROM.year)
-        s = H.score(frame, p, n, "live", from_date=H.LIVE_FROM)
-        if s is None:
-            return []
-        rows.append((n, s))
-    inc = rows[0][1]
-    return [dict(name=n, metrics=s.metrics,
-                 delta="incumbent" if n == H.INCUMBENT else _fmt_delta(H.compare(frame, s, inc)))
-            for n, s in rows]
 
 
 def _write_board(board):
@@ -103,21 +85,17 @@ def _write_board(board):
         "Lower log loss is better. The interval is a 95% bootstrap over whole tournaments. "
         "See [README.md](README.md) for the protocol.",
         "",
-        f"Dev seasons {H.DEV_SEASONS[0]}–{H.DEV_SEASONS[-1]}; test season "
-        f"{', '.join(map(str, H.TEST_SEASONS))} (locked, scored only on request).",
+        f"Scored: every contested match from {H.SCORE_FROM} through {board['through']} "
+        f"({board['n']:,} matches), each season predicted by a model trained only on earlier ones.",
         "",
-        f"| Model | Dev log loss | vs {H.INCUMBENT} | Accuracy | Calibration error | Test log loss | Test looks | What it is |",
-        "|---|---|---|---|---|---|---|---|",
+        f"| Model | Log loss | vs {H.INCUMBENT} | Accuracy | Calibration error | What it is |",
+        "|---|---|---|---|---|---|",
     ]
-    for name, r in sorted(board["models"].items(), key=lambda kv: kv[1]["dev"]["log_loss"]):
-        t = r.get("test")
-        lines.append(
-            f"| `{name}` | {r['dev']['log_loss']:.4f} | {r['dev_delta']} | {r['dev']['accuracy']:.1%} | "
-            f"{r['dev']['calibration_error']:.4f} | {t['log_loss']:.4f} | {r.get('test_looks', 0)} | "
-            f"{r['about']} |" if t else
-            f"| `{name}` | {r['dev']['log_loss']:.4f} | {r['dev_delta']} | {r['dev']['accuracy']:.1%} | "
-            f"{r['dev']['calibration_error']:.4f} | not run | 0 | {r['about']} |")
-    lines += ["", f"Dev rows: {board['dev_n']} matches, data fingerprint `{board['dev_fingerprint']}`."]
+    for name, r in sorted(board["models"].items(), key=lambda kv: kv[1]["metrics"]["log_loss"]):
+        m = r["metrics"]
+        lines.append(f"| `{name}` | {m['log_loss']:.4f} | {r['delta']} | {m['accuracy']:.1%} | "
+                     f"{m['calibration_error']:.4f} | {r['about']} |")
+    lines += ["", f"Data fingerprint `{board['fingerprint']}`."]
     with open(BOARD_MD, "w") as f:
         f.write("\n".join(lines) + "\n")
 
@@ -126,7 +104,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("models", nargs="*", help="candidate names (default: all)")
     ap.add_argument("--record", action="store_true", help="write dev results to the leaderboard")
-    ap.add_argument("--test", action="store_true", help="also score the locked test season (logged)")
+    ap.add_argument("--since", help="score only matches from this date (YYYY-MM-DD); not recordable")
+    ap.add_argument("--through", help="score only matches up to this date (YYYY-MM-DD)")
     ap.add_argument("--no-leak-check", action="store_true")
     ap.add_argument("--audit-features", action="store_true",
                     help="also check the shared engineered features for leaks (slow)")
@@ -142,55 +121,34 @@ def main(argv=None):
     frame = H.load_frame(rebuild=a.rebuild)
     if a.audit_features:
         H.feature_audit(frame)
-    dev_mask = frame.scored.values & np.isin(frame.season.values, H.DEV_SEASONS)
-    fp = H.fingerprint(frame, dev_mask)
+    mask = H.window(frame, a.through)
+    if a.since:
+        if a.record:
+            ap.error("--since scores a slice; it cannot be recorded")
+        mask &= (frame.start_date >= a.since).values
+    through = str(frame.start_date[mask].max().date())
+    fp = H.fingerprint(frame, mask)
 
-    rows = _evaluate(frame, names, H.DEV_SEASONS, H.DEV_SEASONS[0], "dev", leak=not a.no_leak_check)
-    _print_table(rows, f"DEV {H.DEV_SEASONS[0]}-{H.DEV_SEASONS[-1]}  (hillclimb on this; "
-                       f"leak check {'skipped' if a.no_leak_check else 'passed'})")
+    rows = _evaluate(frame, names, mask, leak=not a.no_leak_check)
+    first = str(frame.start_date[mask].min().date())
+    _print_table(rows, f"{first} to {through}, {mask.sum():,} matches  "
+                       f"(leak check {'skipped' if a.no_leak_check else 'passed'})")
 
-    board = json.load(open(BOARD_JSON)) if os.path.exists(BOARD_JSON) else {"models": {}}
     if a.record:
-        if board.get("dev_fingerprint") not in (None, fp):
-            print(f"\nNote: dev data changed since the board was written "
-                  f"({board['dev_fingerprint']} -> {fp}); older rows are stale until re-run.")
-        board.update(dev_fingerprint=fp, dev_n=int(dev_mask.sum()))
+        board = json.load(open(BOARD_JSON)) if os.path.exists(BOARD_JSON) else {"models": {}}
+        if board.get("fingerprint") != fp:
+            # New or corrected matches: older rows were scored on different data.
+            board = {"models": {}}
+            if set(names) != set(known):
+                rows = _evaluate(frame, known, mask, leak=not a.no_leak_check)
+        board.update(fingerprint=fp, through=through, n=int(mask.sum()))
         for r in rows:
-            prev = board["models"].get(r["name"], {})
-            prev.update(about=_describe(r["cand"]), source=H.candidate_sha(r["name"]),
-                        dev=r["metrics"], dev_delta=r["delta"], recorded=dt.date.today().isoformat(),
-                        commit=_git("rev-parse", "--short", "HEAD"))
-            board["models"][r["name"]] = prev
-
-    if a.test:
-        trows = _evaluate(frame, names, H.TEST_SEASONS, H.TEST_SEASONS[0], "test", leak=False)
-        looks = {}
-        if os.path.exists(TEST_LOG):
-            for line in open(TEST_LOG):
-                e = json.loads(line)
-                looks[e["model"]] = looks.get(e["model"], 0) + 1
-        with open(TEST_LOG, "a") as f:
-            for r in trows:
-                looks[r["name"]] = looks.get(r["name"], 0) + 1
-                f.write(json.dumps(dict(when=dt.datetime.now().isoformat(timespec="seconds"),
-                                        model=r["name"], source=H.candidate_sha(r["name"]),
-                                        commit=_git("rev-parse", "--short", "HEAD"),
-                                        log_loss=round(r["metrics"]["log_loss"], 5),
-                                        n=r["metrics"]["n"], delta=r["delta"])) + "\n")
-                if r["name"] in board["models"]:
-                    board["models"][r["name"]].update(test=r["metrics"], test_delta=r["delta"],
-                                                      test_looks=looks[r["name"]])
-        _print_table(trows, f"TEST {', '.join(map(str, H.TEST_SEASONS))}  (locked: this look is logged; "
-                            f"looks so far: {', '.join(f'{k} {v}' for k, v in sorted(looks.items()))})")
-        live = _live(frame, names)
-        if live:
-            _print_table(live, f"LIVE since {H.LIVE_FROM.date()}  (played after the harness was frozen)")
-        a.record = a.record or bool(board["models"])
-
-    if a.record:
+            board["models"][r["name"]] = dict(
+                about=_describe(r["cand"]), source=H.candidate_sha(r["name"]),
+                metrics=r["metrics"], delta=r["delta"], recorded=dt.date.today().isoformat(),
+                commit=_git("rev-parse", "--short", "HEAD"))
         _write_board(board)
         print(f"\nLeaderboard written to {os.path.relpath(BOARD_MD, H.ROOT)}")
-
 
 if __name__ == "__main__":
     main()

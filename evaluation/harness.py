@@ -15,13 +15,12 @@ One frame, one contract, one score:
             checks this on every run (see `leak_check`), so a candidate that
             peeks fails loudly instead of scoring well.
 
-  score     Mean log loss over the contested matches of the DEV seasons.
-            Lower is better. This is the number to hillclimb.
-
-The TEST season is scored only on request (`--test`), and every look is
-written to evaluation/test_log.jsonl so the count of looks is visible.
-Matches from LIVE_FROM on were played after this harness was frozen; they
-are reported with the test season as the cleanest hold-out there is.
+  score     Mean log loss over every contested match from SCORE_FROM to the
+            latest result in the data, each season predicted by a model
+            refit on the seasons before it. Lower is better. This is the
+            number to hillclimb. The window grows as new tournaments are
+            scraped, so every run re-scores the incumbent on the same rows,
+            and new tournaments act as the fresh check on past changes.
 """
 from __future__ import annotations
 
@@ -45,9 +44,7 @@ FEATURES_PATH = os.path.join(ROOT, "data/interim/engineered_matches.csv")
 STAMP_PATH = os.path.join(ROOT, "data/interim/engineered_matches.raw_sha256")
 
 # ---- frozen protocol (changing any of these resets every recorded score) ----
-DEV_SEASONS = (2021, 2022, 2023, 2024, 2025)
-TEST_SEASONS = (2026,)
-LIVE_FROM = pd.Timestamp("2027-01-01")   # nothing after this existed when the harness was frozen
+SCORE_FROM = 2021                        # first season scored; earlier ones only train
 N_BOOT = 2000
 LEAK_CUTS = 2                            # truncation points tested per run
 TOL = 1e-6                               # how far a prediction may move when the future is removed
@@ -152,13 +149,13 @@ def run(cand, frame: pd.DataFrame, start_season: int) -> np.ndarray:
 
 
 # --------------------------------------------------------------------------- leak check
-def leak_check(cand, frame: pd.DataFrame, preds: np.ndarray, seasons, seed: int = 0):
+def leak_check(cand, frame: pd.DataFrame, preds: np.ndarray, mask: np.ndarray, seed: int = 0):
     """Cut the data at a random match k, flip k's result, drop everything after
     it, and predict again. Every prediction from the start of k's season up to
     and including k must come out the same: if one moves, the candidate used a
     result it could not have known before the match."""
     rng = np.random.default_rng(seed)
-    rows = np.flatnonzero(frame.scored.values & np.isin(frame.season.values, seasons))
+    rows = np.flatnonzero(mask)
     for k in rng.choice(rows, size=min(LEAK_CUTS, len(rows)), replace=False):
         cut = frame.iloc[:k + 1].copy()
         cut.loc[cut.index[-1], "player_a_won"] = 1 - cut["player_a_won"].iloc[-1]
@@ -208,27 +205,26 @@ def paired_delta(y, p, q, groups, seed: int = 0):
     return float(d.mean()), float(np.percentile(boot, 2.5)), float(np.percentile(boot, 97.5))
 
 
+def window(frame: pd.DataFrame, through=None) -> np.ndarray:
+    """The scored rows: contested matches from SCORE_FROM on, optionally only
+    up to a date (used to reproduce a score recorded before newer data)."""
+    m = frame.scored.values & (frame.season.values >= SCORE_FROM)
+    if through is not None:
+        m &= (frame.start_date <= pd.Timestamp(through)).values
+    return m
+
+
 @dataclass
 class Scored:
     name: str
-    split: str
     preds: np.ndarray
     mask: np.ndarray
     metrics: dict
 
 
-def score(frame, preds, name, split, seasons=None, from_date=None) -> Scored | None:
-    m = frame.scored.values.copy()
-    if seasons is not None:
-        m &= np.isin(frame.season.values, seasons)
-    if from_date is not None:
-        m &= (frame.start_date >= from_date).values
-    if seasons is not None and from_date is None:
-        m &= (frame.start_date < LIVE_FROM).values
-    if m.sum() == 0:
-        return None
-    y = frame.player_a_won.values[m].astype(int)
-    return Scored(name, split, preds, m, metrics(y, preds[m]))
+def score(frame, preds, name, mask) -> Scored:
+    y = frame.player_a_won.values[mask].astype(int)
+    return Scored(name, preds, mask, metrics(y, preds[mask]))
 
 
 def compare(frame, a: Scored, b: Scored):
@@ -247,7 +243,7 @@ def feature_audit(frame: pd.DataFrame, seed: int = 0, cuts: int = 1):
     import contextlib, io, tempfile
     raw = order_by_round(pd.read_csv(RAW_PATH, parse_dates=["start_date"]))
     rng = np.random.default_rng(seed)
-    rows = np.flatnonzero(frame.scored.values & np.isin(frame.season.values, DEV_SEASONS + TEST_SEASONS))
+    rows = np.flatnonzero(window(frame))
     num = frame.select_dtypes("number").columns.drop(
         ["player_a_won", "a_points", "b_points", "n_games", "season"], errors="ignore")
     full = pd.read_csv(FEATURES_PATH)

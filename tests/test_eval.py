@@ -59,25 +59,20 @@ class FitsOnItsOwnSeason:
 
 def test_leak_check_passes_an_honest_model():
     f = _toy()
-    H.leak_check(Honest, f, H.run(Honest, f, 2021), (2021, 2022))
+    H.leak_check(Honest, f, H.run(Honest, f, 2021), f.season.values >= 2021)
 
 
 @pytest.mark.parametrize("cand", [ReadsOwnResult, FitsOnItsOwnSeason])
 def test_leak_check_catches_peeking(cand):
     f = _toy()
     with pytest.raises(AssertionError, match="LEAK"):
-        H.leak_check(cand, f, H.run(cand, f, 2021), (2021, 2022))
+        H.leak_check(cand, f, H.run(cand, f, 2021), f.season.values >= 2021)
 
 
 def test_paired_delta_of_a_model_with_itself_is_zero():
     y = np.array([1, 0, 1, 1, 0])
     p = np.array([.7, .4, .6, .8, .3])
     assert H.paired_delta(y, p, p, np.array(list("aabbc"))) == (0.0, 0.0, 0.0)
-
-
-def test_protocol_splits_do_not_overlap():
-    assert not set(H.DEV_SEASONS) & set(H.TEST_SEASONS)
-    assert max(H.DEV_SEASONS) < min(H.TEST_SEASONS) < H.LIVE_FROM.year
 
 
 @pytest.fixture(scope="module")
@@ -106,13 +101,15 @@ def test_leaderboard_matches_committed_code(board):
 
 # LightGBM's output shifts slightly between library versions, so the incumbent
 # is checked by source hash only; the closed-form candidates must reproduce.
+# Scored on the same matches the board was recorded on, so newly scraped
+# tournaments don't count as a change.
 @pytest.mark.parametrize("name", ["elo", "p6", "kalman"])
-def test_recorded_dev_score_reproduces(frame, board, name):
-    mask = frame.scored.values & np.isin(frame.season.values, H.DEV_SEASONS)
-    if H.fingerprint(frame, mask) != board["dev_fingerprint"]:
-        pytest.skip("dev matches were corrected since the board was recorded; re-record it")
+def test_recorded_score_reproduces(frame, board, name):
+    mask = H.window(frame, board["through"])
+    if H.fingerprint(frame, mask) != board["fingerprint"]:
+        pytest.skip("past matches were corrected since the board was recorded; re-record it")
     cand = H.load_candidate(name)
-    p = H.run(cand, frame, H.DEV_SEASONS[0])
-    H.leak_check(cand, frame, p, H.DEV_SEASONS)
-    got = H.score(frame, p, name, "dev", seasons=H.DEV_SEASONS).metrics["log_loss"]
-    assert abs(got - board["models"][name]["dev"]["log_loss"]) < 1e-4
+    p = H.run(cand, frame, H.SCORE_FROM)
+    H.leak_check(cand, frame, p, mask)
+    got = H.score(frame, p, name, mask).metrics["log_loss"]
+    assert abs(got - board["models"][name]["metrics"]["log_loss"]) < 1e-4

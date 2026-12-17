@@ -1,4 +1,4 @@
-.PHONY: install test data update features train train_tabnet export site all simulate cv tune eval eval-test help
+.PHONY: install test data update features train train_tabnet export site all simulate cv tune eval help
 
 install:     ## Install deps (extras: [deep] TabNet, [research] Optuna, [dev] pytest)
 	python3 -m pip install .
@@ -39,12 +39,8 @@ cv:          ## Run rolling 3-fold temporal cross-validation
 tune:        ## Optuna hyperparameter search (50 trials) + retrain best models
 	python3 src/modeling/tune_hyperparams.py --model all --trials 50 --retrain
 
-eval:        ## Score models on the fixed dev seasons (MODEL="kalman" for one; see evaluation/README.md)
+eval:        ## Score models from 2021 to the latest match (MODEL="kalman" for one; see evaluation/README.md)
 	python3 -m evaluation.run $(MODEL) $(ARGS)
-
-eval-test:   ## One logged look at the locked test season (MODEL= required)
-	@test -n "$(MODEL)" || (echo "usage: make eval-test MODEL=<candidate>"; exit 1)
-	python3 -m evaluation.run $(MODEL) --test --record
 
 help:        ## Show this help message
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
