@@ -3,8 +3,8 @@
  "models": {
   "elo": {
    "about": "Elo alone: the pipeline's fitted Elo expectancy, with nothing fitted on top.",
-   "commit": "e92dbb2",
-   "delta": "+0.0211 [+0.0151, +0.0274]",
+   "commit": "cca186b",
+   "delta": "+0.0222 [+0.0150, +0.0301]",
    "metrics": {
     "accuracy": 0.6584203774967932,
     "auc": 0.7281661327858368,
@@ -18,8 +18,8 @@
   },
   "kalman": {
    "about": "No Elo: a Kalman-filter rating fitted on points won, plus the P6 inputs other than Elo, in a symmetric logistic regression.",
-   "commit": "e92dbb2",
-   "delta": "+0.0049 [+0.0022, +0.0077]",
+   "commit": "cca186b",
+   "delta": "+0.0060 [+0.0021, +0.0100]",
    "metrics": {
     "accuracy": 0.6754627084478652,
     "auc": 0.7452462659693969,
@@ -33,8 +33,8 @@
   },
   "kalman_extra": {
    "about": "Kalman plus extra events: the `kalman` candidate, with continental championships and multi-sport Games (Asian, Commonwealth, Pan American, European and SEA Games, the Olympics) fed into the rating as well.",
-   "commit": "e92dbb2",
-   "delta": "+0.0013 [+0.0004, +0.0023]",
+   "commit": "cca186b",
+   "delta": "+0.0025 [-0.0007, +0.0057]",
    "metrics": {
     "accuracy": 0.6776617188931647,
     "auc": 0.7507132818084586,
@@ -48,8 +48,8 @@
   },
   "kalman_juniors": {
    "about": "Kalman plus extra events plus junior results: `kalman_extra`, with one more input, how a player did at the World, Asian and European junior championships, which counts most for players new to the World Tour.",
-   "commit": "e92dbb2",
-   "delta": "incumbent",
+   "commit": "cca186b",
+   "delta": "+0.0011 [-0.0018, +0.0042]",
    "metrics": {
     "accuracy": 0.682059739783764,
     "auc": 0.7521382330336077,
@@ -61,10 +61,25 @@
    "recorded": "2026-12-17",
    "source": "f41f635c5d19"
   },
+  "kalman_rankings": {
+   "about": "Kalman, extra events, juniors and BWF ranking points: `kalman_juniors` plus the log of each player's BWF ranking points from the last list published before the tournament started (A minus B).",
+   "commit": "cca186b",
+   "delta": "incumbent",
+   "metrics": {
+    "accuracy": 0.682059739783764,
+    "auc": 0.7540127056471334,
+    "brier": 0.2011689182420172,
+    "calibration_error": 0.014590282354298607,
+    "log_loss": 0.5867387210202187,
+    "n": 5457
+   },
+   "recorded": "2026-12-17",
+   "source": "84dd1356d35e"
+  },
   "p6": {
    "about": "P6: symmetric logistic regression on the Elo logit plus five A-minus-B differences (form, point difference, log rest days, seeded, home).",
-   "commit": "e92dbb2",
-   "delta": "+0.0097 [+0.0061, +0.0134]",
+   "commit": "cca186b",
+   "delta": "+0.0108 [+0.0058, +0.0157]",
    "metrics": {
     "accuracy": 0.6716144401685908,
     "auc": 0.7404759377401792,
@@ -78,8 +93,8 @@
   },
   "production": {
    "about": "The model the site shipped until Dec 2026: the tuned LightGBM from models/best_params.json on all 31 engineered features plus tier, round and player ids, trained on mirrored rows (each match seen from both sides), as src/modeling/promote.py does.",
-   "commit": "e92dbb2",
-   "delta": "+0.0145 [+0.0088, +0.0204]",
+   "commit": "cca186b",
+   "delta": "+0.0156 [+0.0097, +0.0214]",
    "metrics": {
     "accuracy": 0.6708814366868243,
     "auc": 0.7375120257552712,

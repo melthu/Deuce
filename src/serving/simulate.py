@@ -313,6 +313,7 @@ def build_time_zero_state(df, tour_date, tier=None):
                     "k_P":              float(row.get(f"player_{side}_k_P", 0.01)),
                     "j_mu":             float(row.get(f"player_{side}_j_mu", 0.0)),
                     "n_wt":             float(row.get(f"player_{side}_n_wt", 0.0)),
+                    "rk":               float(row.get(f"player_{side}_rk", 0.0)),
                 }
 
     return r1_unique, player_stats
@@ -531,7 +532,7 @@ class _MatchEngine:
             # rating does not move. EMA form does, through self.M.
             self.KS = {k: np.array([float(player_stats[p].get(k, d)) for p in players])
                        for k, d in (("k_mu", 0.0), ("k_P", kalman_model.P0),
-                                    ("j_mu", 0.0), ("n_wt", 0.0),
+                                    ("j_mu", 0.0), ("n_wt", 0.0), ("rk", 0.0),
                                     ("avg_point_diff", 0.0), ("days_since", 0.0),
                                     ("seed", 0.0), ("is_home", 0.0))}
 
@@ -574,6 +575,7 @@ class _MatchEngine:
             X = kalman_model.features(
                 k["k_mu"][A], k["k_P"][A], k["k_mu"][B], k["k_P"][B],
                 k["j_mu"][A], k["j_mu"][B], k["n_wt"][A], k["n_wt"][B],
+                k["rk"][A], k["rk"][B],
                 self.M[sim_idx, A], self.M[sim_idx, B],
                 k["avg_point_diff"][A], k["avg_point_diff"][B],
                 k["days_since"][A], k["days_since"][B],

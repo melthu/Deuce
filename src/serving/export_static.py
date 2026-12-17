@@ -70,7 +70,7 @@ STALE_AFTER_DAYS = 21
 
 # Bump when the payload shape or any exported computation changes, so a
 # rerun regenerates files that would otherwise look up to date.
-EXPORT_VERSION = 13
+EXPORT_VERSION = 14
 
 # ...and because a bump is easy to forget, the code that computes a shard is
 # part of its fingerprint too. Changing it rebuilds every shard once (~25 min
@@ -79,7 +79,8 @@ EXPORT_VERSION = 13
 # reached no existing tournament.
 _CODE = ("src/serving/export_static.py", "src/serving/simulate.py",
          "src/pipeline/rounds.py", "src/modeling/kalman_model.py",
-         "data/external/extra_events.csv", "data/external/junior_events.csv")
+         "data/external/extra_events.csv", "data/external/junior_events.csv",
+         "data/external/bwf_ranking_points.csv", "data/external/bwf_ranking_lists.csv")
 
 
 def _code_hash() -> str:
@@ -484,7 +485,7 @@ _STAT_COLS = {
     "matches_last_7_days": "matches_7d", "avg_point_diff": "avg_point_diff",
     "avg_games_per_match": "avg_games_pm", "rubber_game_rate": "rubber_game_rate",
     "avg_victory_margin": "avg_margin", "seed": "seed",
-    "k_mu": "k_mu", "k_P": "k_P", "j_mu": "j_mu", "n_wt": "n_wt",
+    "k_mu": "k_mu", "k_P": "k_P", "j_mu": "j_mu", "n_wt": "n_wt", "rk": "rk",
 }
 
 

@@ -38,3 +38,20 @@ number of tries: confirm it on 2027 tournaments (`--since 2026-12-17`).
 - Junior results fed straight into the rating (4 settings, all much worse,
   +0.005 to +0.014: juniors play on their own scale), junior rating alone,
   a played-juniors flag.
+
+## Round 2 (2026-12-17): BWF ranking points
+
+mel chose to ship rankings (`kalman_rankings`) although the gain over
+`kalman_juniors` is inside the interval: −0.0011 [−0.0042, +0.0018]. Variants on
+top of `kalman_rankings`, Δ against it:
+
+**No gain**
+
+- Regularisation C = 0.1 / 0.3 / 3 / 1e6: +0.0058 / +0.0015 / −0.0002 / −0.0002 (the default 1 stays).
+- Fill for players off the list 200 / 400 / 1600 / 3200: within ±0.0002.
+- Square-root points instead of log, or both: +0.0006, +0.0007.
+- Ranking × newness to the World Tour as an extra input: −0.0007 [−0.0019, +0.0005].
+- Ranking weighted by list freshness (30 or 60 day scale): +0.0004.
+- Ranking × rating (agreement): +0.0001.
+- Ranking momentum, change in log points over the previous 1-3, 1.5-4, 3-7 or 5-13
+  months: +0.0000 to +0.0002.
