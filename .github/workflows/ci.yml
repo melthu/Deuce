@@ -61,6 +61,14 @@ jobs:
       - name: Export static payload
         run: python src/serving/export_static.py
 
+      # Cached under this branch only (main's runs cannot see PR caches), so a
+      # re-run of this PR skips the export it has already done.
+      - name: Save export for re-runs
+        uses: actions/cache/save@v4
+        with:
+          path: site/data
+          key: export-pr-${{ github.run_id }}-${{ github.run_attempt }}
+
       - name: Tests
         run: pytest -q
 
