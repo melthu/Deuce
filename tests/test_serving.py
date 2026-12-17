@@ -522,3 +522,14 @@ def test_round_robin_does_not_leak_the_result_into_the_pre_tournament_board(
     assert len(sf) > len(field) // 2, (
         "only the real semi-finalists can reach the semi-finals - the observed "
         f"result has leaked into the pre-tournament forecast: {sf}")
+
+
+def test_reached_counts_a_lucky_loser_once_per_simulation():
+    # Player 0 holds two slots in simulation 0 (lost in qualifying, re-entered
+    # as a lucky loser) - Odisha Open 2022 shipped a 151% "reaches round two".
+    from src.serving.simulate import _reached_counts
+    current = np.array([[0, 1, 0, 2],
+                        [3, 1, 2, 0]])
+    counts = _reached_counts(current, 4)
+    assert counts.tolist() == [2, 2, 2, 1]
+    assert (counts <= current.shape[0]).all()

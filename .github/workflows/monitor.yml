@@ -1,0 +1,71 @@
+name: Live site check
+
+# Looks at the live site from outside, every two hours, independently of the
+# workflow that publishes it - a publish that never runs cannot report itself.
+# Opens one "Live site check failed" issue when something is wrong (down,
+# blank, stale build, stale data, behind main) and closes it on the next pass.
+on:
+  schedule:
+    - cron: "45 */2 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  actions: read
+  issues: write
+
+concurrency:
+  group: deuce-monitor
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+
+      - name: Install the browser check
+        run: |
+          pip install -c constraints.txt requests playwright
+          python -m playwright install --with-deps chromium
+
+      - name: Check the live site
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          python tools/monitor_site.py "https://melthu.github.io/deuce/" | tee "$RUNNER_TEMP/report.txt"
+          echo "status=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
+
+      - name: Open, update or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          STATUS: ${{ steps.check.outputs.status }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Live site check failed"
+          num=$(gh api "repos/$REPO/issues?state=open&per_page=100" \
+                --jq "map(select(.pull_request == null and .title == \"$title\"))[0].number // empty")
+          if [ "$STATUS" != 0 ]; then
+            body=$'The live site at https://melthu.github.io/deuce/ failed its check:\n\n'
+            body+="$(cat "$RUNNER_TEMP/report.txt")"
+            body+=$'\n\n'"_Last checked by [this run]($RUN_URL). Closes itself on the next passing check._"
+            if [ -n "$num" ]; then
+              gh api -X PATCH "repos/$REPO/issues/$num" -f body="$body" > /dev/null
+              echo "Updated issue #$num"
+            else
+              gh api -X POST "repos/$REPO/issues" -f title="$title" -f body="$body" --jq '"Opened issue #\(.number)"'
+            fi
+            exit 1
+          elif [ -n "$num" ]; then
+            gh api -X POST "repos/$REPO/issues/$num/comments" -f body="Passing again as of [this run]($RUN_URL)." > /dev/null
+            gh api -X PATCH "repos/$REPO/issues/$num" -f state=closed > /dev/null
+            echo "Closed issue #$num"
+          fi

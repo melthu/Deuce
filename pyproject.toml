@@ -34,7 +34,7 @@ dependencies = [
 deep = ["torch", "pytorch-tabnet"]
 # Optuna search + the plots used when reading results locally.
 research = ["optuna", "matplotlib", "plotly"]
-dev = ["pytest", "hypothesis"]
+dev = ["pytest", "hypothesis", "playwright"]  # playwright: tools/smoke_site.py
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -1,0 +1,12 @@
+{
+  "knockout": ["first round", "second round", "third round", "quarter-finals", "semi-finals", "final"],
+  "rank": {"first round": 0, "second round": 1, "third round": 2, "quarter-finals": 3, "semi-finals": 4, "final": 5},
+  "ladders": {
+    "1": ["final"],
+    "2": ["semi-finals", "final"],
+    "3": ["quarter-finals", "semi-finals", "final"],
+    "4": ["first round", "quarter-finals", "semi-finals", "final"],
+    "5": ["first round", "second round", "quarter-finals", "semi-finals", "final"],
+    "6": ["first round", "second round", "third round", "quarter-finals", "semi-finals", "final"]
+  }
+}

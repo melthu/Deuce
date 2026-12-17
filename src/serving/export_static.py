@@ -72,6 +72,26 @@ STALE_AFTER_DAYS = 21
 # rerun regenerates files that would otherwise look up to date.
 EXPORT_VERSION = 12
 
+# ...and because a bump is easy to forget, the code that computes a shard is
+# part of its fingerprint too. Changing it rebuilds every shard once (~25 min
+# in CI) instead of leaving old shards on the site that the new code would
+# never have produced. The lucky-loser fix in simulate.py would otherwise have
+# reached no existing tournament.
+_CODE = ("src/serving/export_static.py", "src/serving/simulate.py",
+         "src/pipeline/rounds.py")
+
+
+def _code_hash() -> str:
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    h = hashlib.sha1()
+    for rel in _CODE:
+        with open(os.path.join(root, rel), "rb") as f:
+            h.update(f.read())
+    return h.hexdigest()
+
+
+CODE_HASH = _code_hash()
+
 FEATURE_NAMES = ["tier", "round", "player_a", "player_b"] + CONT_COLS
 
 # 35 raw features → 9 drivers. SHAP is additive, so summing within a group is
@@ -185,6 +205,7 @@ def fingerprint(day: pd.DataFrame, hist: pd.DataFrame, cfg_row=None) -> str:
     """
     h = hashlib.sha1()
     h.update(str(EXPORT_VERSION).encode())
+    h.update(CODE_HASH.encode())
     if cfg_row is not None:
         h.update("|".join(str(cfg_row.get(k, "")) for k in
                           ("tournament_name", "tier", "host_country")).encode())

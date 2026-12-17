@@ -605,6 +605,20 @@ class _MatchEngine:
         return winners, losers
 
 
+def _reached_counts(current: np.ndarray, n_players: int) -> np.ndarray:
+    """In how many simulations each player holds a slot in this round.
+
+    Counted once per simulation, not once per slot. A player usually holds at
+    most one slot, but not always: a lucky loser re-enters the draw after
+    losing a qualifying-round match, and Odisha Open 2022 has one. A plain
+    bincount over the slots counted him twice and shipped a 151% chance of
+    reaching the second round (caught by the publish gate's [0, 1] check).
+    """
+    present = np.zeros((current.shape[0], n_players), dtype=bool)
+    present[np.arange(current.shape[0])[:, None], current] = True
+    return present.sum(axis=0)
+
+
 def run_monte_carlo(
     n_sims, r1_matchups, player_stats,
     h2h_rate_fn, h2h_last_fn,
@@ -675,12 +689,9 @@ def run_monte_carlo(
     champions = None
     reached = {}
     for round_i, round_name in enumerate(rounds):
-        # Entrants of this round, counted before any carry trim. A player holds
-        # at most one slot per simulation - winners of distinct matches are
-        # distinct people - so a plain bincount over the slot array is the
-        # number of simulations in which they got this far.
+        # Entrants of this round, counted before any carry trim.
         if return_rounds:
-            reached[round_name] = np.bincount(current.ravel(), minlength=P)
+            reached[round_name] = _reached_counts(current, P)
 
         # Defensive: an odd slot count means the bracket is malformed
         # (a dropped slot somewhere) - give the trailing player a bye
@@ -954,7 +965,7 @@ def run_round_robin(
     champions = None
     for round_i, round_name in enumerate(rounds):
         if return_rounds:
-            reached[round_name] = np.bincount(current.ravel(), minlength=P)
+            reached[round_name] = _reached_counts(current, P)
         n_matches = current.shape[1] // 2
         if n_matches == 0:
             break
