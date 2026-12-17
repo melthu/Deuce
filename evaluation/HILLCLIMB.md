@@ -55,3 +55,11 @@ top of `kalman_rankings`, Δ against it:
 - Ranking × rating (agreement): +0.0001.
 - Ranking momentum, change in log points over the previous 1-3, 1.5-4, 3-7 or 5-13
   months: +0.0000 to +0.0002.
+- Team-event singles as extra rating data: 711 singles rubbers from the Thomas Cup
+  (2010-2026) and Sudirman Cup (2011-2013) Wikipedia pages, each applied 1 or 7 days
+  after its tie's date like the extra events: −0.0004 [−0.0016, +0.0008] and
+  −0.0001 (2024 on: +0.0003). Not added. Later Sudirman Cups and continental team
+  championships (about 700 more rubbers, mostly lower level) were not pulled.
+- Recency-weighted training (half-life 2 / 4 / 8 seasons): +0.0005 / +0.0001 / +0.0000.
+- Training from 2012 / 2014 / 2018 instead of 2016: −0.0005 / −0.0005 / +0.0001.
+- Every input × (tier ≥ 750): +0.0019. Rating, junior and ranking × late round: +0.0002.
