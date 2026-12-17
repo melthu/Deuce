@@ -128,10 +128,14 @@ def load_candidate(name: str):
 
 
 def candidate_sha(name: str) -> str:
-    """Hash of the candidate's source plus the shared helpers it may import."""
+    """Hash of the candidate's source, the shared helpers it may import, and
+    any external data files it lists in DATA_FILES (paths from the repo root),
+    so editing that data also marks the recorded score stale."""
     h = hashlib.sha256()
-    for p in (os.path.join(os.path.dirname(__file__), "candidates", f"{name}.py"),
-              os.path.join(os.path.dirname(__file__), "candidates", "_common.py")):
+    paths = [os.path.join(os.path.dirname(__file__), "candidates", f"{name}.py"),
+             os.path.join(os.path.dirname(__file__), "candidates", "_common.py")]
+    paths += [os.path.join(ROOT, f) for f in getattr(load_candidate(name), "DATA_FILES", ())]
+    for p in paths:
         if os.path.exists(p):
             h.update(open(p, "rb").read())
     return h.hexdigest()[:12]

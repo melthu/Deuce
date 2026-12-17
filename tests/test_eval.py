@@ -103,7 +103,7 @@ def test_leaderboard_matches_committed_code(board):
 # is checked by source hash only; the closed-form candidates must reproduce.
 # Scored on the same matches the board was recorded on, so newly scraped
 # tournaments don't count as a change.
-@pytest.mark.parametrize("name", ["elo", "p6", "kalman"])
+@pytest.mark.parametrize("name", ["elo", "p6", "kalman", "kalman_extra", "kalman_juniors"])
 def test_recorded_score_reproduces(frame, board, name):
     mask = H.window(frame, board["through"])
     if H.fingerprint(frame, mask) != board["fingerprint"]:
