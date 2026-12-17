@@ -1,0 +1,4 @@
+{"when": "2026-12-17T05:36:48", "model": "kalman", "source": "96aa4ab853d3", "commit": "460c195", "log_loss": 0.60287, "n": 1093, "delta": "-0.0071 [-0.0181, +0.0037]"}
+{"when": "2026-12-17T05:36:48", "model": "p6", "source": "6cb89753f495", "commit": "460c195", "log_loss": 0.60715, "n": 1093, "delta": "-0.0028 [-0.0114, +0.0058]"}
+{"when": "2026-12-17T05:36:48", "model": "production", "source": "e11fcf54a302", "commit": "460c195", "log_loss": 0.60996, "n": 1093, "delta": "incumbent"}
+{"when": "2026-12-17T05:36:48", "model": "elo", "source": "f76289ff7c7b", "commit": "460c195", "log_loss": 0.6213, "n": 1093, "delta": "+0.0113 [-0.0010, +0.0227]"}
