@@ -1,0 +1,67 @@
+{
+ "fingerprint": "3b38335b14c9",
+ "models": {
+  "elo": {
+   "about": "Elo alone: the pipeline's fitted Elo expectancy, with nothing fitted on top.",
+   "commit": "7c93778",
+   "delta": "+0.0066 [+0.0000, +0.0135]",
+   "metrics": {
+    "accuracy": 0.6584203774967932,
+    "auc": 0.7281661327858368,
+    "brier": 0.21087623195568458,
+    "calibration_error": 0.028375509437419812,
+    "log_loss": 0.6089603531977821,
+    "n": 5457
+   },
+   "recorded": "2026-12-17",
+   "source": "09e109e6d01b"
+  },
+  "kalman": {
+   "about": "No Elo: a Kalman-filter rating fitted on points won, plus the P6 inputs other than Elo, in a symmetric logistic regression.",
+   "commit": "7c93778",
+   "delta": "-0.0096 [-0.0148, -0.0042]",
+   "metrics": {
+    "accuracy": 0.6754627084478652,
+    "auc": 0.7452462659693969,
+    "brier": 0.20422249184814648,
+    "calibration_error": 0.015961247713360535,
+    "log_loss": 0.5927884562748396,
+    "n": 5457
+   },
+   "recorded": "2026-12-17",
+   "source": "97834be3297d"
+  },
+  "p6": {
+   "about": "P6: symmetric logistic regression on the Elo logit plus five A-minus-B differences (form, point difference, log rest days, seeded, home).",
+   "commit": "7c93778",
+   "delta": "-0.0048 [-0.0098, +0.0002]",
+   "metrics": {
+    "accuracy": 0.6716144401685908,
+    "auc": 0.7404759377401792,
+    "brier": 0.20611329158177447,
+    "calibration_error": 0.0191581542335257,
+    "log_loss": 0.5975469216016791,
+    "n": 5457
+   },
+   "recorded": "2026-12-17",
+   "source": "b4c264ee49d2"
+  },
+  "production": {
+   "about": "The model the site ships: the tuned LightGBM from models/best_params.json on all 31 engineered features plus tier, round and player ids, trained on mirrored rows (each match seen from both sides), as src/modeling/promote.py does.",
+   "commit": "7c93778",
+   "delta": "incumbent",
+   "metrics": {
+    "accuracy": 0.6708814366868243,
+    "auc": 0.7375120257552712,
+    "brier": 0.20782330786331404,
+    "calibration_error": 0.024302294738015647,
+    "log_loss": 0.6023425286523671,
+    "n": 5457
+   },
+   "recorded": "2026-12-17",
+   "source": "55bd20bf4570"
+  }
+ },
+ "n": 5457,
+ "through": "2026-12-09"
+}
