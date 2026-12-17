@@ -428,3 +428,59 @@ def test_host_countries_carry_no_footnote_markers():
     bad = [e["slug"] for e in json.loads(open(index_path).read())
            if _re.search(r"\[[0-9a-z]{1,3}\]", str(e["host"]), _re.IGNORECASE)]
     assert not bad, f"footnote markers in host country: {bad[:5]}"
+
+
+def _doc(matches, board):
+    return {"accuracy": {"hit": 1, "n": 2}, "matches": matches, "leaderboard": board}
+
+
+def _m(rnd, a, b, p, a_won=None, pending=False):
+    return {"round": rnd, "a": a, "b": b, "p": p, "pending": pending,
+            "a_won": a_won, "wo": False, "score": ""}
+
+
+def test_summary_names_favourite_winner_and_next_round():
+    from src.serving.export_static import summarize_shard
+    board = [{"name": "A", "p": .4, "adv": []}, {"name": "B", "p": .3, "adv": []}]
+    done = summarize_shard(_doc([_m("semi-finals", "A", "C", .7, False),
+                                 _m("final", "C", "B", .4, False)], board))
+    assert done["fav"] == "A" and done["winner"] == "B"
+    assert done["winner_rank"] == 2 and done["winner_p"] == .3
+    assert "next" not in done
+    live = summarize_shard(_doc([_m("quarter-finals", "A", "C", .7, True),
+                                 _m("semi-finals", "A", "B", .5, pending=True),
+                                 _m("final", "TBD", "TBD", .5, pending=True)], board))
+    assert "winner" not in live and live["next"] == "semi-finals"
+
+
+def test_index_summaries_agree_with_the_shards():
+    """The home page and the tournament list read favourite and winner off the
+    index; they must say what the tournament page says."""
+    from src.serving.export_static import summarize_shard
+    index_path = os.path.join(OUT, "tournaments.json")
+    if not os.path.exists(index_path):
+        pytest.skip("index not built")
+    index = {e["slug"]: e for e in json.loads(open(index_path).read())}
+    for path in _shards("tournament"):
+        doc = json.loads(open(path).read())
+        if doc["slug"] in index:
+            assert index[doc["slug"]].get("summary") == summarize_shard(doc), doc["slug"]
+
+
+def test_record_counts_match_the_shards():
+    path = os.path.join(OUT, "record.json")
+    if not os.path.exists(path):
+        pytest.skip("record not built")
+    rec = json.loads(open(path).read())
+    index = json.loads(open(os.path.join(OUT, "tournaments.json")).read())
+    for season in rec:
+        assert season["n"] == sum(b["n"] for b in season["bins"])
+        assert season["hit"] == sum(b["fav_won"] for b in season["bins"])
+        acc = [e["summary"] for e in index
+               if e["date"].startswith(season["season"]) and "summary" in e]
+        # Same rule as each shard's accuracy (p > .5, walkovers out); the
+        # record also drops the rare placeholder pairing, so it can only be
+        # smaller.
+        assert season["n"] <= sum(s["n"] for s in acc), season["season"]
+        assert season["hit"] <= sum(s["hit"] for s in acc), season["season"]
+        assert all(u["p"] < .5 for u in season["upsets"])

@@ -652,6 +652,85 @@ def export_matchups(roster, stats, h2h_rate, h2h_last, pre, payload,
 # ----------------------------------------------------------------------
 # index
 # ----------------------------------------------------------------------
+def _read_shard(out_dir, slug):
+    try:
+        with open(os.path.join(out_dir, "tournament", f"{slug}.json")) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def summarize_shard(doc) -> dict:
+    """
+    The few facts a tournament list row needs, so the home page and the season
+    list can show favourite and winner without fetching every shard.
+
+    `fav` is the pre-tournament favourite; `winner_p`/`winner_rank` are the
+    winner's own pre-tournament title chance and where that ranked. `next` is
+    the earliest round still to be played, for a draw that is running.
+    """
+    board = doc.get("leaderboard") or []
+    ms = doc.get("matches") or []
+    fin = [m for m in ms if m["round"] == "final" and not m["pending"]]
+    winner = (fin[-1]["a"] if fin[-1]["a_won"] else fin[-1]["b"]) if fin else None
+    out = {"hit": doc["accuracy"]["hit"], "n": doc["accuracy"]["n"]}
+    if board:
+        out["fav"], out["fav_p"] = board[0]["name"], board[0]["p"]
+    if winner:
+        out["winner"] = winner
+        rank = next((i for i, r in enumerate(board) if r["name"] == winner), None)
+        if rank is not None:
+            out["winner_p"], out["winner_rank"] = board[rank]["p"], rank + 1
+    pend = [m["round"] for m in ms if m["pending"]]
+    order = [GROUP_ROUND] + list(ROUND_ORDER)
+    if pend:
+        out["next"] = min(pend, key=lambda r: order.index(r) if r in order else 99)
+    return out
+
+
+def export_record(index, out_dir):
+    """
+    Track record by season, from the shards: how often the favourite won,
+    calibration in 10-point bands of the favourite's chance, and the biggest
+    upsets. Retirements and walkovers are left out, as in `accuracy`.
+    """
+    seasons = {}
+    for row in index:
+        doc = _read_shard(out_dir, row["slug"])
+        if not doc:
+            continue
+        s = seasons.setdefault(row["date"][:4], {"bins": [[0, 0] for _ in range(5)],
+                                                  "upsets": []})
+        for m in doc["matches"]:
+            if m["pending"] or m["wo"] or is_placeholder(m["a"]) or is_placeholder(m["b"]):
+                continue
+            fp = max(m["p"], 1 - m["p"])
+            fav_won = (m["p"] > .5) == m["a_won"]
+            b = s["bins"][min(4, int((fp - .5) * 10))]
+            b[0] += 1
+            b[1] += fav_won
+            if not fav_won:
+                s["upsets"].append({
+                    "winner": m["a"] if m["a_won"] else m["b"],
+                    "loser": m["b"] if m["a_won"] else m["a"],
+                    "p": round(1 - fp, 4), "slug": row["slug"],
+                    "tournament": row["name"], "round": m["round"],
+                    "score": m["score"]})
+    out = []
+    for year in sorted(seasons, reverse=True):
+        s = seasons[year]
+        s["upsets"].sort(key=lambda u: u["p"])
+        out.append({
+            "season": year,
+            "n": sum(b[0] for b in s["bins"]),
+            "hit": sum(b[1] for b in s["bins"]),
+            "bins": [{"lo": 50 + 10 * i, "hi": 60 + 10 * i, "n": b[0], "fav_won": b[1]}
+                     for i, b in enumerate(s["bins"])],
+            "upsets": s["upsets"][:10],
+        })
+    return write_json(os.path.join(out_dir, "record.json"), out)
+
+
 def export_index(cfg, df, out_dir, shards=None):
     """The browsable list.
 
@@ -682,6 +761,9 @@ def export_index(cfg, df, out_dir, shards=None):
             "host": c["host_country"],
             "status": derive_status(played, pending, d),
         })
+        doc = _read_shard(out_dir, slug) if shards is not None else None
+        if doc:
+            rows[-1]["summary"] = summarize_shard(doc)
     rows.sort(key=lambda r: r["date"], reverse=True)
     return rows, write_json(os.path.join(out_dir, "tournaments.json"), rows)
 
@@ -745,7 +827,7 @@ def main():
     } if os.path.isdir(os.path.join(args.out, "tournament")) else set()
 
     index, idx_bytes = export_index(index_cfg, df, args.out, shards)
-    total_bytes += idx_bytes
+    total_bytes += idx_bytes + export_record(index, args.out)
 
     if not args.skip_players:
         roster, pbytes = export_players(df, raw, nat_map, args.out)
