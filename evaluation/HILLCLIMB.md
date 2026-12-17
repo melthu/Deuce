@@ -63,3 +63,11 @@ top of `kalman_rankings`, Δ against it:
 - Recency-weighted training (half-life 2 / 4 / 8 seasons): +0.0005 / +0.0001 / +0.0000.
 - Training from 2012 / 2014 / 2018 instead of 2016: −0.0005 / −0.0005 / +0.0001.
 - Every input × (tier ≥ 750): +0.0019. Rating, junior and ranking × late round: +0.0002.
+- Symmetric neural nets on the same 8 inputs (trained on both orderings, averaged so
+  swapping players flips the odds; 3 seeds): hidden (8) +0.0025, (16) +0.0008,
+  (16, 8) +0.0011, (16) with more weight decay +0.0006. 50/50 blend with the
+  regression: +0.0000. Symmetric gradient boosting (depth 3): +0.0014.
+- Ranking points as a noisy reading of the Kalman rating itself (strength ≈ b·(log
+  points − log 30,000), noise R, once per player per tournament), keeping the ranking
+  input too: b 0.15 / 0.3 × R 0.05 / 0.3 / 1.0 gave +0.0022, −0.0001, −0.0001,
+  +0.0034, +0.0000, −0.0001.
