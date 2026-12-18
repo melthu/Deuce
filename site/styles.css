@@ -79,18 +79,21 @@ button { font: inherit; color: inherit; }
       padding: 2px 7px; border-radius: 3px; white-space: nowrap; color: #fff; line-height: 1.5; }
 .tc.lg { font-size: 12px; padding: 4px 10px; }
 .tc { display: inline-flex; align-items: center; gap: 5px; }
-.tc .ring { flex: none; opacity: .85; }
-.tier-100 { --tc: #6b7280; } .tier-300 { --tc: #7a8b2e; } .tier-500 { --tc: #1f8079; }
-.tier-750 { --tc: #6d4c9a; } .tier-1000 { --tc: #155e46; } .tier-1500 { --tc: #1c1c1c; }
-.tc[class*="tier-"] { background: var(--tc); } .tc.tier-1500 { color: #e6c36a; }
+.tc .ring { flex: none; }
+.tier-100 { --tc: #6b7280; } .tier-300 { --tc: #00ae6e; } .tier-500 { --tc: #bc6227; }
+.tier-750 { --tc: #898b8e; } .tier-1000 { --tc: #ba8647; } .tier-1500 { --tc: #1c1c1c; }
+/* Tier colours follow BWF's World Tour logos: green 300, bronze 500, silver
+   750, gold 1000, all on a red shuttle ring. Dark text keeps the light ones legible. */
+.tc[class*="tier-"] { background: var(--tc); color: #111; } .tc.tier-100 { color: #fff; } .tc.tier-1500 { color: #e6c36a; }
 [data-theme="dark"] .tc.tier-1500 { box-shadow: inset 0 0 0 1px #4a4a46; }
-/* Big tier badge beside a tournament's name: feather skirt in the tier colour. */
+.tc .ring { color: #db0011; opacity: 1; } .tc.tier-100 .ring, .tc.tier-1500 .ring { color: currentColor; }
+/* Big tier badge beside a tournament's name: red feather skirt, tier colour in the cork. */
 .title-badge { display: flex; align-items: center; gap: 14px; }
 .badge { flex: none; }
-.badge .skirt { stroke: var(--tc); }
-.badge .cork { fill: var(--bg); stroke: var(--tc); stroke-width: 1.5; }
+.badge .skirt { stroke: #db0011; }
+.badge .cork { fill: var(--bg); stroke: var(--tc); stroke-width: 2; }
 .badge text { fill: var(--tc); font-weight: 800; letter-spacing: -.02em; font-family: inherit; }
-.badge.tier-1500 .skirt { stroke: #c9a646; } .badge.tier-1500 .cork { stroke: #c9a646; }
+.badge.tier-1500 .skirt, .badge.tier-1500 .cork { stroke: #c9a646; }
 .badge.tier-1500 text { fill: var(--ink); }
 @media (max-width: 820px) { .badge { width: 48px; height: 48px; } .title-badge { gap: 10px; } }
 .live-dot { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700;
