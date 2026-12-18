@@ -63,7 +63,7 @@ function h(tag, attrs, ...kids) {
   return n;
 }
 
-const chip = (t, lg) => h(`span.tc.tier-${t.tier}${t.kind ? '.kind-' + t.kind : ''}${lg ? '.lg' : ''}`, ring(lg ? 14 : 11), tierName(t));
+const chip = (t, lg) => h(`span.tc.tier-${t.tier}${t.kind ? '.kind-' + t.kind : ''}${lg ? '.lg' : ''}`, tierName(t));
 
 // Tier badge: a shuttlecock's feather skirt seen from above, in the tier's
 // colour, with the tier number in the cork. Drawn here, so it carries no BWF
@@ -77,9 +77,6 @@ function svg(tag, attrs, ...kids) {
 }
 // 16 feathers around a circle of radius r: dash + gap = one sixteenth of it.
 const feathers = r => { const c = 2 * Math.PI * r / 16; return `${(c * 0.7).toFixed(2)} ${(c * 0.3).toFixed(2)}`; };
-const ring = size => svg('svg', { class: 'ring', viewBox: '0 0 20 20', width: size, height: size, 'aria-hidden': 'true' },
-  svg('circle', { cx: 10, cy: 10, r: 7, fill: 'none', stroke: 'currentColor', 'stroke-width': 4,
-    'stroke-dasharray': feathers(7) }));
 const MAJOR_MARK = { worlds: 'WC', finals: 'WTF', olympics: 'OG' };
 function tierBadge(t) {
   const label = t.tier === 1500 ? MAJOR_MARK[t.kind] || 'M' : String(t.tier);
