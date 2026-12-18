@@ -63,7 +63,34 @@ function h(tag, attrs, ...kids) {
   return n;
 }
 
-const chip = (t, lg) => h(`span.tc.tier-${t.tier}${lg ? '.lg' : ''}`, tierName(t));
+const chip = (t, lg) => h(`span.tc.tier-${t.tier}${lg ? '.lg' : ''}`, ring(lg ? 14 : 11), tierName(t));
+
+// Tier badge: a shuttlecock's feather skirt seen from above, in the tier's
+// colour, with the tier number in the cork. Drawn here, so it carries no BWF
+// or sponsor marks. Majors get a gold ring and a short name.
+const SVG = 'http://www.w3.org/2000/svg';
+function svg(tag, attrs, ...kids) {
+  const n = document.createElementNS(SVG, tag);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  n.append(...kids);
+  return n;
+}
+// 16 feathers around a circle of radius r: dash + gap = one sixteenth of it.
+const feathers = r => { const c = 2 * Math.PI * r / 16; return `${(c * 0.7).toFixed(2)} ${(c * 0.3).toFixed(2)}`; };
+const ring = size => svg('svg', { class: 'ring', viewBox: '0 0 20 20', width: size, height: size, 'aria-hidden': 'true' },
+  svg('circle', { cx: 10, cy: 10, r: 7, fill: 'none', stroke: 'currentColor', 'stroke-width': 4,
+    'stroke-dasharray': feathers(7) }));
+const MAJOR_MARK = { worlds: 'WC', finals: 'WTF', olympics: 'OG' };
+function tierBadge(t) {
+  const label = t.tier === 1500 ? MAJOR_MARK[t.kind] || 'M' : String(t.tier);
+  return svg('svg', { class: `badge tier-${t.tier}`, viewBox: '0 0 64 64', width: 64, height: 64,
+    role: 'img', 'aria-label': tierName(t) },
+    svg('circle', { cx: 32, cy: 32, r: 26, fill: 'none', class: 'skirt', 'stroke-width': 10,
+      'stroke-dasharray': feathers(26), transform: 'rotate(-90 32 32)' }),
+    svg('circle', { cx: 32, cy: 32, r: 19.5, class: 'cork' }),
+    svg('text', { x: 32, y: 32, 'text-anchor': 'middle', 'dominant-baseline': 'central',
+      'font-size': label.length > 3 ? 10.5 : label.length > 2 ? 12.5 : 14 }, label));
+}
 
 // Whole percent for a single match, where the decimal is noise. Title chances
 // bunch under 10%, so a ranked list keeps one decimal through the tail.
@@ -469,7 +496,7 @@ function renderTournament(main) {
     h('div.thead-row',
       h('div.thead-title',
         h('div.chips', chip(doc, true), live ? h('span.live-dot', 'LIVE') : null),
-        h('h1', doc.tournament),
+        h('div.title-badge', tierBadge(doc), h('h1', doc.tournament)),
         h('div.meta', h('span', `${doc.host} · from ${fmtDate(doc.date, true)} · ${status}`),
           copyButton('btn', 'Copy link', `#/t/${doc.slug}`))),
       facts)));
