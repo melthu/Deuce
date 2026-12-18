@@ -78,9 +78,26 @@ button { font: inherit; color: inherit; }
 .tc { display: inline-block; font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase;
       padding: 2px 7px; border-radius: 3px; white-space: nowrap; color: #fff; line-height: 1.5; }
 .tc.lg { font-size: 12px; padding: 4px 10px; }
-.tier-100 { background: #6b7280; } .tier-300 { background: #7a8b2e; } .tier-500 { background: #1f8079; }
-.tier-750 { background: #6d4c9a; } .tier-1000 { background: #155e46; } .tier-1500 { background: #1c1c1c; color: #e6c36a; }
-[data-theme="dark"] .tier-1500 { box-shadow: inset 0 0 0 1px #4a4a46; }
+.tier-100 { --tc: #3d84c6; --tb: #3678b6; } .tier-300 { --tc: #00ae6e; --tb: #008554; }
+.tier-500 { --tc: #bc6227; --tb: #b15c25; } .tier-750 { --tc: #898b8e; --tb: #737578; }
+.tier-1000 { --tc: #ba8647; --tb: #966b38; } .tier-1500 { --tc: #1c1c1c; --tb: #1c1c1c; }
+/* Tier colours follow BWF's World Tour logos: green 300, bronze 500, silver
+   750, gold 1000. Chips use a darker shade (--tb) so white
+   text passes 4.5:1; the badge keeps the brighter logo colour (--tc). */
+.tc[class*="tier-"] { background: var(--tb); color: #fff; } .tc.tier-1500 { color: #e6c36a; }
+[data-theme="dark"] .tc.tier-1500 { box-shadow: inset 0 0 0 1px #4a4a46; }
+/* Big tier badge beside a tournament's name: feather skirt and number in the tier colour. */
+.title-badge { display: flex; align-items: center; gap: 14px; }
+.badge { flex: none; }
+.badge .skirt { stroke: var(--tc); }
+.badge .cork { fill: var(--bg); stroke: var(--tc); stroke-width: 2; }
+.badge text { fill: var(--tc); font-weight: 800; letter-spacing: -.02em; font-family: inherit; }
+.badge.tier-1500 .skirt, .badge.tier-1500 .cork { stroke: #c9a646; }
+.badge.tier-1500 text { fill: var(--ink); }
+/* World Tour Finals is red, as in BWF's own WTF branding. */
+.tc.kind-finals { background: #db0011; color: #fff; } [data-theme="dark"] .tc.kind-finals { box-shadow: none; }
+.badge.kind-finals .skirt, .badge.kind-finals .cork { stroke: #db0011; } .badge.kind-finals text { fill: #db0011; }
+@media (max-width: 820px) { .badge { width: 48px; height: 48px; } .title-badge { gap: 10px; } }
 .live-dot { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700;
             letter-spacing: .05em; color: var(--green); }
 .live-dot::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
