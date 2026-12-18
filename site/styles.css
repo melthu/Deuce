@@ -87,10 +87,10 @@ button { font: inherit; color: inherit; }
 .tc[class*="tier-"] { background: var(--tc); color: #111; } .tc.tier-1500 { color: #e6c36a; }
 [data-theme="dark"] .tc.tier-1500 { box-shadow: inset 0 0 0 1px #4a4a46; }
 .tc .ring { color: #db0011; opacity: 1; } .tc.tier-1500 .ring { color: currentColor; }
-/* Big tier badge beside a tournament's name: red feather skirt, tier colour in the cork. */
+/* Big tier badge beside a tournament's name: feather skirt and number in the tier colour. */
 .title-badge { display: flex; align-items: center; gap: 14px; }
 .badge { flex: none; }
-.badge .skirt { stroke: #db0011; }
+.badge .skirt { stroke: var(--tc); }
 .badge .cork { fill: var(--bg); stroke: var(--tc); stroke-width: 2; }
 .badge text { fill: var(--tc); font-weight: 800; letter-spacing: -.02em; font-family: inherit; }
 .badge.tier-1500 .skirt, .badge.tier-1500 .cork { stroke: #c9a646; }
