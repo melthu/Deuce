@@ -191,7 +191,7 @@ function tournamentRow(t) {
   }
   return h('a.rw.trow', { href: `#/t/${t.slug}` },
     h('span', chip(t)),
-    h('span', h('span.nm', t.name), h('span.dt.mono', fmtDate(t.date))),
+    h('span', h('span.nm', t.name), h('span.dt.num', fmtDate(t.date))),
     w, h('span.sub', sub));
 }
 
@@ -294,7 +294,7 @@ function matchCell(m, doc, live) {
       onclick: () => selectMatch(m.i) },
     side(m.a, m.a_seed, m.p, aWon === true),
     side(m.b, m.b_seed, 1 - m.p, aWon === false),
-    h('div.mf', h('span.sc.mono', m.pending ? '' : m.score || ''), tag));
+    h('div.mf', h('span.sc.num', m.pending ? '' : m.score || ''), tag));
 }
 
 function selectMatch(i) {
@@ -348,10 +348,10 @@ function renderRail(doc, m, live) {
   if (unknown) verdict = h('p.verdict', 'One player is not known yet, so there is no chance to show.');
   else if (m.pending) verdict = h('p.verdict', h('b', 'Not played yet. '), `Favourite: ${fav} (${favp}).`);
   else if (m.wo) verdict = h('p.verdict', h('b', m.score ? 'Retired. ' : 'Walkover. '),
-    `${winnerOf(m)} went through. Not counted in the track record.`, h('span.sc.mono', m.score || ''));
+    `${winnerOf(m)} went through. Not counted in the track record.`, h('span.sc.num', m.score || ''));
   else verdict = h('p.verdict', h(`b.${called ? 'g' : 'o'}`, called ? 'Favourite won. ' : 'Upset. '),
     called ? `${fav} was favoured at ${favp}.` : `${fav} was favoured at ${favp}. ${winnerOf(m)} won.`,
-    h('span.sc.mono', m.score || ''));
+    h('span.sc.num', m.score || ''));
   rail.append(verdict);
 
   if (!unknown && m.shap && m.shap.length) {
@@ -381,10 +381,37 @@ function renderDraw(doc, live) {
   const main = h('div.draw-main');
   if (groupRow) main.append(groupsPanel(doc, groupRow[1], live));
   if (ladder.length) {
-    main.append(h('div.bracket-scroll', h('div.bracket',
-      ladder.map(([round, ms, n]) => h('div.round',
+    const scroller = h('div.bracket-scroll');
+    // How each round feeds the next, which is what the connector lines draw.
+    // A knockout halves: two matches join into the one their winners meet in.
+    // A preliminary round feeds a round of the same size one-to-one. A draw
+    // with missing matches cannot say which feeds which, so it gets no lines
+    // rather than lines that claim a pairing.
+    const wires = ladder.map(([, ms], k) => {
+      const next = ladder[k + 1];
+      return !next ? 'last' : next[1].length * 2 === ms.length ? 'halve'
+        : next[1].length === ms.length ? 'straight' : 'none';
+    });
+    const cols = ladder.map(([round, ms, n], k) => {
+      const wire = wires[k];
+      const fed = k > 0 && wires[k - 1] !== 'none';
+      const pairs = [];
+      const step = wire === 'halve' ? 2 : 1;
+      for (let j = 0; j < ms.length; j += step) pairs.push(ms.slice(j, j + step));
+      return h(`div.round.w-${wire}${fed ? '.fed' : ''}`,
         h('div.round-name', roundLabel(round, n)),
-        h('div.round-body', ms.map(m => matchCell(m, doc, live))))))));
+        h('div.round-body', pairs.map(pr => h('div.pair', pr.map(m => h('div.slot', matchCell(m, doc, live)))))));
+    });
+    // On a phone only one or two rounds fit, so name them all and let a tap
+    // scroll the draw to that round.
+    if (ladder.length > 1) {
+      main.append(h('nav.round-jump', { 'aria-label': 'Rounds' }, ladder.map(([round, , n], k) =>
+        h('button', { type: 'button', onclick: () => {
+          scroller.scrollTo({ left: cols[k].offsetLeft - scroller.firstChild.offsetLeft, behavior: 'smooth' });
+        } }, roundLabel(round, n)))));
+    }
+    scroller.append(h('div.bracket', cols));
+    main.append(scroller);
   }
   // Default to the latest match that has a result (or the next to be played),
   // so a wide screen always shows one explained match beside the draw.
@@ -463,7 +490,8 @@ function renderTournament(main) {
   const facts = h('dl.facts');
   if (pre.length) {
     const [fate, cls] = favouriteFate(doc, pre[0].name);
-    facts.append(h('div', h('dt', 'Pre-draw favourite'), h('dd', `${pre[0].name} · ${pct1(pre[0].p)}`),
+    facts.append(h('div', h('dt', 'Pre-draw favourite'), h('dd', pre[0].name),
+      h('dd.s', `${pct1(pre[0].p)} before the draw`),
       fate ? h(`dd.s${cls ? '.' + cls : ''}`, fate) : null));
   }
   if (champ) {
@@ -472,7 +500,7 @@ function renderTournament(main) {
       h('dd.s', k >= 0 ? `${pct1(pre[k].p)} before the draw · ${favWord(k + 1)}` : '')));
   } else if (live && doc.leaderboard_live && doc.leaderboard_live.length) {
     const now = doc.leaderboard_live[0];
-    facts.append(h('div', h('dt', 'Favourite now'), h('dd', `${now.name} · ${pct1(now.p)}`), h('dd.s', 'Given the results so far')));
+    facts.append(h('div', h('dt', 'Favourite now'), h('dd', now.name), h('dd.s', `${pct1(now.p)}, given the results so far`)));
   } else if (doc.status !== 'complete') {
     facts.append(h('div', h('dt', 'Winner'), h('dd', 'Not decided')));
   }
@@ -492,7 +520,7 @@ function renderTournament(main) {
       newer ? h('a', { href: `#/t/${newer.slug}` }, `${newer.name} ›`) : null),
     h('div.thead-row',
       h('div.thead-title',
-        h('div.chips', chip(doc, true), live ? h('span.live-dot', 'LIVE') : null),
+        live ? h('div.chips', h('span.live-dot', 'LIVE')) : null,
         h('div.title-badge', tierBadge(doc), h('h1', doc.tournament)),
         h('div.meta', h('span', `${doc.host} · from ${fmtDate(doc.date, true)} · ${status}`),
           copyButton('btn', 'Copy link', `#/t/${doc.slug}`))),
@@ -555,7 +583,11 @@ async function renderPlayer(main, slug) {
     h('section.form-list',
       h('h2', { style: { marginBottom: '10px' } }, 'Recent matches'),
       form.length ? form.map(f => h('div.form-row', h(`b.${f.won ? 'w' : 'l'}`, f.won ? 'Won' : 'Lost'),
-        h('span', 'vs ', playerHref(f.opp) ? h('a', { href: playerHref(f.opp) }, f.opp) : f.opp)))
+        h('div',
+          h('div', 'vs ', playerHref(f.opp) ? h('a', { href: playerHref(f.opp) }, f.opp) : f.opp),
+          f.t ? h('div.s', f.slug ? h('a', { href: f.mi != null ? `#/t/${f.slug}/m/${f.mi}` : `#/t/${f.slug}` }, f.t) : f.t,
+            f.round ? ` · ${ROUND_ONE[f.round] || f.round}` : '', f.score ? h('span.num', ` · ${f.score}`) : '') : null),
+        h('span.fp.num', f.p != null ? pct(f.p) : '', f.p != null ? h('small', 'chance') : null)))
         : h('p.empty', 'No recent matches on record.'),
       h('p', { style: { marginTop: '18px' } },
         h('a.link', { href: `#/h2h/${slug}/${(state.players[0].slug === slug ? state.players[1] : state.players[0]).slug}` }, 'Compare with another player'))));
@@ -627,7 +659,7 @@ async function renderRecord(main, year) {
   main.append(h('section', { style: { paddingTop: '30px' } },
     h('h2', 'By tournament ', h('span', { style: { fontWeight: 400, fontSize: '13px', color: 'var(--mut)' } }, 'favourite won')),
     h('div.bytour', tours.map(t => h('a.rw', { href: `#/t/${t.slug}` }, h('span', t.name),
-      h('div.rbar', h('i', { style: { width: Math.round(100 * t.summary.hit / t.summary.n) + '%' } })),
+      h('div.rbar', h(`i.tier-${t.tier}${t.kind ? '.kind-' + t.kind : ''}`, { style: { width: Math.round(100 * t.summary.hit / t.summary.n) + '%' } })),
       h('span.num', `${t.summary.hit}/${t.summary.n}`))))));
 }
 

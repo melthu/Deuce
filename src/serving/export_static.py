@@ -35,6 +35,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(
 
 from src.modeling.dataset import CONT_COLS, encode_split, load_training_frame
 from src.pipeline.feature_engineering import order_by_round
+from src.pipeline import rounds
 from src.pipeline.player_names import fold_ascii
 from src.modeling import kalman_model
 from src.serving.simulate import (
@@ -590,7 +591,14 @@ def export_players(df, raw, nat_map, served, pre, out_dir):
 
     h2h_rate, h2h_last = build_h2h_lookups(df, as_of)
 
-    completed = df[df["is_pending"] == 0].sort_values("start_date")
+    # A player's last five in playing order: by date, then by round within a
+    # tournament (every row of one shares a start_date), then the frame's own
+    # match order within a round, with each mirrored row beside its original.
+    completed = _interleave_mirrors(df[df["is_pending"] == 0].reset_index(drop=True))
+    completed = completed.assign(_rk=completed["round"].map(
+        lambda r: rounds.rank(r) if rounds.is_known(r) else -1))
+    completed = completed.sort_values(["start_date", "_rk"], kind="stable")
+    shard_cache = {}
     total = 0
     for name in roster:
         s = stats[name]
@@ -604,8 +612,7 @@ def export_players(df, raw, nat_map, served, pre, out_dir):
             "avg_margin": round(s["avg_margin"], 2),
             "rubber_rate": round(s["rubber_game_rate"], 3),
             "streak": int(s["win_streak"]),
-            "form": [{"opp": r["player_b"], "won": bool(r["player_a_won"])}
-                     for _, r in mine.iterrows()],
+            "form": [form_entry(name, r, out_dir, shard_cache) for _, r in mine.iterrows()],
         }
         total += write_json(os.path.join(out_dir, "player", f"{slugify(name)}.json"), card)
 
@@ -617,6 +624,38 @@ def export_players(df, raw, nat_map, served, pre, out_dir):
                              payload, nat_map, out_dir)
     prune_stale(roster, out_dir)
     return roster, total
+
+
+def form_entry(name, r, out_dir, cache):
+    """
+    One recent match on a player's page: opponent and result, plus where it
+    was played and, from the tournament's shard, the score and the chance the
+    site showed for this player before the match. A shard that is missing
+    (an older season this run did not export) leaves those fields out.
+    """
+    opp = r["player_b"]
+    entry = {"opp": opp, "won": bool(r["player_a_won"])}
+    t = r.get("tournament")
+    if not isinstance(t, str) or not t:
+        return entry
+    entry["t"], entry["round"] = t, r.get("round")
+    slug = slugify(t)
+    if slug not in cache:
+        cache[slug] = _read_shard(out_dir, slug)
+    doc = cache[slug]
+    if not doc:
+        return entry
+    entry["slug"] = slug
+    for i, m in enumerate(doc.get("matches") or []):
+        if m.get("pending") or m.get("round") != entry["round"] or {m["a"], m["b"]} != {name, opp}:
+            continue
+        entry["mi"] = i
+        if m.get("score"):
+            entry["score"] = m["score"]
+        if not m.get("wo"):
+            entry["p"] = round(m["p"] if m["a"] == name else 1 - m["p"], 4)
+        break
+    return entry
 
 
 def prune_stale(roster, out_dir):

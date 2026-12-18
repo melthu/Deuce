@@ -484,3 +484,25 @@ def test_record_counts_match_the_shards():
         assert season["n"] <= sum(s["n"] for s in acc), season["season"]
         assert season["hit"] <= sum(s["hit"] for s in acc), season["season"]
         assert all(u["p"] < .5 for u in season["upsets"])
+
+
+def test_player_form_entry_reads_chance_and_score_from_the_shard(tmp_path):
+    """A recent match on a player's page carries where it was played, the score
+    and that player's own pre-match chance, taken from the tournament shard so
+    the two pages never disagree. Seen from slot B, the chance is flipped."""
+    from src.serving.export_static import form_entry, slugify
+    os.makedirs(tmp_path / "tournament")
+    doc = {"matches": [
+        {"round": "final", "a": "A", "b": "B", "p": 0.7, "pending": False, "a_won": False,
+         "score": "21-9, 21-9", "wo": False},
+    ]}
+    with open(tmp_path / "tournament" / f"{slugify('Test Open 2026')}.json", "w") as f:
+        json.dump(doc, f)
+    row = {"player_a": "B", "player_b": "A", "player_a_won": 1,
+           "tournament": "Test Open 2026", "round": "final"}
+    e = form_entry("B", row, str(tmp_path), {})
+    assert e["won"] and e["opp"] == "A" and e["mi"] == 0
+    assert e["score"] == "21-9, 21-9" and abs(e["p"] - 0.3) < 1e-9
+    # No shard on disk: the entry still says where, just without chance or score.
+    e = form_entry("B", {**row, "tournament": "Other Open"}, str(tmp_path), {})
+    assert e["t"] == "Other Open" and "p" not in e and "slug" not in e
