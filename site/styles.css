@@ -80,11 +80,13 @@ button { font: inherit; color: inherit; }
 .tc.lg { font-size: 12px; padding: 4px 10px; }
 .tc { display: inline-flex; align-items: center; gap: 5px; }
 .tc .ring { flex: none; }
-.tier-100 { --tc: #3d84c6; } .tier-300 { --tc: #00ae6e; } .tier-500 { --tc: #bc6227; }
-.tier-750 { --tc: #898b8e; } .tier-1000 { --tc: #ba8647; } .tier-1500 { --tc: #1c1c1c; }
+.tier-100 { --tc: #3d84c6; --tb: #3678b6; } .tier-300 { --tc: #00ae6e; --tb: #008554; }
+.tier-500 { --tc: #bc6227; --tb: #b15c25; } .tier-750 { --tc: #898b8e; --tb: #737578; }
+.tier-1000 { --tc: #ba8647; --tb: #966b38; } .tier-1500 { --tc: #1c1c1c; --tb: #1c1c1c; }
 /* Tier colours follow BWF's World Tour logos: green 300, bronze 500, silver
-   750, gold 1000, all on a red shuttle ring. Dark text keeps the light ones legible. */
-.tc[class*="tier-"] { background: var(--tc); color: #111; } .tc.tier-1500 { color: #e6c36a; }
+   750, gold 1000, red shuttle ring. Chips use a darker shade (--tb) so white
+   text passes 4.5:1; the badge keeps the brighter logo colour (--tc). */
+.tc[class*="tier-"] { background: var(--tb); color: #fff; } .tc.tier-1500 { color: #e6c36a; }
 [data-theme="dark"] .tc.tier-1500 { box-shadow: inset 0 0 0 1px #4a4a46; }
 .tc .ring { color: #db0011; opacity: 1; } .tc.tier-1500 .ring { color: currentColor; }
 /* Big tier badge beside a tournament's name: feather skirt and number in the tier colour. */
