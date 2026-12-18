@@ -3,7 +3,7 @@ The model the site ships: a Kalman rating on points won, fed also by
 continental championships, multi-sport Games and junior championships, plus
 five A-minus-B differences, in a logistic regression with no intercept.
 
-It is `kalman_juniors` from evaluation/candidates, the best entry on
+It is `kalman_rankings` from evaluation/candidates, the best entry on
 evaluation/LEADERBOARD.md; tests/test_kalman_model.py checks that this file
 reproduces that candidate's predictions exactly, so the site runs the model
 the eval scored.
@@ -20,6 +20,13 @@ Pieces:
     championships (data/external/junior_events.csv), read as A minus B and
     scaled by how new both players are to the World Tour, so it fades as their
     senior record builds up.
+  * World ranking. The log of each player's BWF ranking points from the
+    last list published before the tournament starts, A minus B. Per-tournament
+    points for 2014-2026 are in data/external/bwf_ranking_points.csv; whole
+    lists added since (tools/add_bwf_ranking_list.py) are in
+    data/external/bwf_ranking_lists.csv and cover any tournament the first
+    file does not. A player off the list counts as FILL points; a tournament
+    with no list before it gets 0.
   * Differences: EMA form, average point difference, log rest days, seeded
     or not, at home or not.
 
@@ -37,15 +44,18 @@ import pandas as pd
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 EXTRA_PATH = os.path.join(ROOT, "data", "external", "extra_events.csv")
 JUNIOR_PATH = os.path.join(ROOT, "data", "external", "junior_events.csv")
+RANK_PATH = os.path.join(ROOT, "data", "external", "bwf_ranking_points.csv")
+LISTS_PATH = os.path.join(ROOT, "data", "external", "bwf_ranking_lists.csv")
 
 Q, TAU2, P0 = 1e-5, 0.0, 0.01     # drift per day, extra match noise, debutant variance
 LAG_X = 14                        # days after an extra event's start before it counts
 MU0_X, P0_X = -0.8, 0.4           # prior for a player first seen at an extra event
 JQ, JP0 = 1e-5, 0.1               # junior rating: drift per day, starting variance
 NEW_SCALE = 20                    # World Tour matches over which the junior signal fades
+FILL = 800                        # ranking points for a player off the list
 TRAIN_FROM = 2016                 # 2010-15 only warm up the ratings
 
-INPUTS = ["Rating", "Junior record", "Recent form", "Scoring margin",
+INPUTS = ["Rating", "Junior record", "World ranking", "Recent form", "Scoring margin",
           "Rest", "Seeding", "Home"]
 
 
@@ -62,6 +72,45 @@ def external_matches(path, date_col, lag):
             t = int(np.datetime64(getattr(r, date_col), "D").astype(np.int64)) + lag
             out.append((t, r.winner, r.loser, w, l))
     return sorted(out, key=lambda x: x[0])
+
+
+class Rankings:
+    """BWF ranking points as of a tournament: its own row in the per-tournament
+    file if it has one, else the newest whole list published before it starts."""
+
+    def __init__(self, per_path=RANK_PATH, lists_path=LISTS_PATH):
+        per = pd.read_csv(per_path)
+        self.listed = set(per.tournament)
+        per = per.dropna(subset=["points"])          # matched to no list entry: FILL
+        self.per = dict(zip(zip(per.tournament, per.player), per.points))
+        lists = pd.read_csv(lists_path)
+        self.by_list = {np.datetime64(d, "D"): dict(zip(g.player, g.points))
+                        for d, g in lists.groupby("list_date")}
+        self.dates = np.array(sorted(self.by_list), dtype="datetime64[D]")
+
+    def latest(self, day):
+        """The newest whole list published strictly before `day`, or None."""
+        k = np.searchsorted(self.dates, np.datetime64(pd.Timestamp(day), "D")) - 1
+        return self.by_list[self.dates[k]] if k >= 0 else None
+
+    def points(self, tournament, day, player) -> float:
+        if tournament in self.listed:
+            return float(self.per.get((tournament, player), FILL))
+        lst = self.latest(day)
+        return float(lst.get(player, FILL)) if lst is not None else 0.0
+
+    def rows(self, tournament, start_date, player) -> np.ndarray:
+        days = _days(start_date)
+        cache, out = {}, np.empty(len(player))
+        for i, (t, d, p) in enumerate(zip(tournament, days, player)):
+            if t not in self.listed and d not in cache:
+                cache[d] = self.latest(np.datetime64(int(d), "D"))
+            if t in self.listed:
+                out[i] = self.per.get((t, p), FILL)
+            else:
+                lst = cache[d]
+                out[i] = lst.get(p, FILL) if lst is not None else 0.0
+        return out
 
 
 def _days(dates) -> np.ndarray:
@@ -138,17 +187,20 @@ def run_filters(player_a, player_b, start_date, a_points, b_points, scored,
 
 
 # ---------------------------------------------------------------- features
-def features(mu_a, P_a, mu_b, P_b, j_a, j_b, n_a, n_b,
+def features(mu_a, P_a, mu_b, P_b, j_a, j_b, n_a, n_b, rk_a, rk_b,
              ema_a, ema_b, apd_a, apd_b, days_a, days_b, seed_a, seed_b, home_a, home_b):
     """The model's inputs, A minus B, in INPUTS order. Works on scalars or arrays."""
     f = lambda x: np.asarray(x, dtype=float)
     rating = (f(mu_a) - f(mu_b)) / np.sqrt(1 + math.pi * (f(P_a) + f(P_b)) / 8)
     newness = np.exp(-f(n_a) / NEW_SCALE) + np.exp(-f(n_b) / NEW_SCALE)
     junior = (f(j_a) - f(j_b)) * newness
+    ra, rb = f(rk_a), f(rk_b)
+    ok = (ra > 0) & (rb > 0)          # 0 = no list for this tournament
+    ranking = np.where(ok, np.log(np.where(ok, ra, 1.0)) - np.log(np.where(ok, rb, 1.0)), 0.0)
     rest = np.log1p(np.clip(f(days_a), 0, 400)) - np.log1p(np.clip(f(days_b), 0, 400))
     seeded = (f(seed_a) > 0).astype(float) - (f(seed_b) > 0).astype(float)
     return np.stack(np.broadcast_arrays(
-        rating, junior, f(ema_a) - f(ema_b), f(apd_a) - f(apd_b), rest, seeded,
+        rating, junior, ranking, f(ema_a) - f(ema_b), f(apd_a) - f(apd_b), rest, seeded,
         f(home_a) - f(home_b)), axis=-1)
 
 
@@ -157,6 +209,7 @@ def frame_features(frame: pd.DataFrame, rows: dict) -> np.ndarray:
     c = lambda s, k: frame[f"player_{s}_{k}"].values
     return features(rows["mu_a"], rows["P_a"], rows["mu_b"], rows["P_b"],
                     rows["j_a"], rows["j_b"], rows["n_a"], rows["n_b"],
+                    rows["rk_a"], rows["rk_b"],
                     c("a", "ema_form"), c("b", "ema_form"),
                     c("a", "avg_point_diff"), c("b", "avg_point_diff"),
                     c("a", "days_since_last_match"), c("b", "days_since_last_match"),
@@ -169,6 +222,7 @@ def state_features(sa: dict, sb: dict) -> np.ndarray:
     g = lambda s, k: s.get(k, 0.0)
     return features(g(sa, "k_mu"), g(sa, "k_P") or P0, g(sb, "k_mu"), g(sb, "k_P") or P0,
                     g(sa, "j_mu"), g(sb, "j_mu"), g(sa, "n_wt"), g(sb, "n_wt"),
+                    g(sa, "rk"), g(sb, "rk"),
                     g(sa, "ema_form"), g(sb, "ema_form"),
                     g(sa, "avg_point_diff"), g(sb, "avg_point_diff"),
                     g(sa, "days_since"), g(sb, "days_since"),
@@ -226,13 +280,19 @@ class Served:
                   & pd.notna(won))
         rows, self.final = run_filters(orig.player_a.values, orig.player_b.values,
                                        orig.start_date.values, a_pts, b_pts, scored)
+        self.rankings = Rankings()
+        for side in ("a", "b"):
+            rows[f"rk_{side}"] = self.rankings.rows(orig.tournament.values,
+                                                    orig.start_date.values,
+                                                    orig[f"player_{side}"].values)
         self.X = frame_features(orig, rows)
         self.y = np.nan_to_num(won.astype(float)).astype(int)
         self.ok = scored & (pd.to_datetime(orig.start_date).dt.year.values >= TRAIN_FROM)
         self.dates = pd.to_datetime(orig.start_date).values
         # Per-player columns on both halves of the mirrored frame.
         for side, other in (("a", "b"), ("b", "a")):
-            for key, col in (("k_mu", "mu"), ("k_P", "P"), ("j_mu", "j"), ("n_wt", "n")):
+            for key, col in (("k_mu", "mu"), ("k_P", "P"), ("j_mu", "j"), ("n_wt", "n"),
+                             ("rk", "rk")):
                 df[f"player_{side}_{key}"] = np.concatenate(
                     [rows[f"{col}_{side}"], rows[f"{col}_{other}"]])
         self._fits = {}
@@ -249,9 +309,11 @@ class Served:
 
     def current_state(self, name, as_of) -> dict:
         """A player's rating state today: after their last result, with the
-        drift since then."""
+        drift since then, and their points on the newest ranking list."""
+        lst = self.rankings.latest(as_of)
+        rk = float(lst.get(name, FILL)) if lst is not None else 0.0
         if name not in self.final:
-            return {"k_mu": 0.0, "k_P": P0, "j_mu": 0.0, "n_wt": 0}
+            return {"k_mu": 0.0, "k_P": P0, "j_mu": 0.0, "n_wt": 0, "rk": rk}
         mu, P, last, j, n = self.final[name]
         t = int(np.datetime64(pd.Timestamp(as_of), "D").astype(np.int64))
-        return {"k_mu": mu, "k_P": P + Q * max(0, t - last), "j_mu": j, "n_wt": n}
+        return {"k_mu": mu, "k_P": P + Q * max(0, t - last), "j_mu": j, "n_wt": n, "rk": rk}

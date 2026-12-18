@@ -26,7 +26,7 @@ There is no separate locked test season. The window grows as new
 tournaments are scraped, and every run re-scores the incumbent on the same
 matches, so tournaments played after a change are its fresh check.
 
-Each result is shown against the **incumbent** (`kalman_juniors`, the model
+Each result is shown against the **incumbent** (`kalman_rankings`, the model
 the site ships, served by `src/modeling/kalman_model.py`) as a difference with a 95% interval. The interval comes from a
 bootstrap that resamples whole tournaments, because matches inside one event
 are not independent. If the interval crosses zero, the change is noise.
@@ -68,6 +68,10 @@ again. If any prediction up to the cut moves, the run fails with `LEAK`.
   (`data/external/extra_events.csv`) also moving the rating.
 - `kalman_juniors`: `kalman_extra` plus a junior-championship rating that fades as a
   player builds a World Tour record (`data/external/junior_events.csv`).
+- `kalman_rankings`: `kalman_juniors` plus the log of BWF ranking points from the last
+  list before the tournament, A minus B (`data/external/bwf_ranking_*.csv`). The site
+  model since Dec 2026; mel chose to ship it although its gain over `kalman_juniors`
+  (−0.0011) is inside the interval.
 
 Every variant tried while hillclimbing, kept or not, is logged in
 [HILLCLIMB.md](HILLCLIMB.md), so a small gain can be weighed against how many
